@@ -1,0 +1,84 @@
+# Feature matching demo config (cpp/build/demo and python/demo.py).
+# Relative paths are resolved from the working directory (cpp/ or python/).
+
+# ---------------------------------------------------------------------------
+# Input / output
+# ---------------------------------------------------------------------------
+io:
+  left_image: ../assets/1.jpg
+  right_image: ../assets/3.jpg
+  output_dir: output    # results go to <output_dir>/<extractor>_<matcher>/ or <output_dir>/slim/
+
+# ---------------------------------------------------------------------------
+# Pipeline: which extractor and matcher to run
+# ---------------------------------------------------------------------------
+pipeline:
+  extractor: none     # superpoint | aliked | traqpoint | none
+  matcher: slim        # lightglue | mnn | dual_softmax | slim
+  # For SLiM, use extractor: none and matcher: slim. See README for pairings.
+
+# ---------------------------------------------------------------------------
+# ONNX Runtime
+# ---------------------------------------------------------------------------
+runtime:
+  provider: SpaceMITExecutionProvider  # CPUExecutionProvider | SpaceMITExecutionProvider
+  num_threads: 4
+
+# ---------------------------------------------------------------------------
+# Feature extractors
+# ---------------------------------------------------------------------------
+superpoint:
+  model: ../models/superpoint/superpoint_512x512.q.onnx
+  num_keypoints: 512      # Top-K after NMS
+  nms_radius: 4           # NMS window = 2 * nms_radius + 1
+  remove_borders: 4       # drop keypoints within this many pixels of the border
+
+aliked:
+  # NMS, Top-K and input size are baked into the ONNX graph.
+  #   aliked-n16rot: 128-dim descriptors, works with LightGlue or MNN
+  #   aliked-t16:    64-dim descriptors, no LightGlue weights -> MNN only
+  model: ../models/aliked/aliked-n16rot_512x512_topk512_without_dfc.fp16.onnx
+
+traqpoint:
+  model: ../models/traqpoint/traqpoint_320x448.fp16.onnx
+  num_keypoints: 512      # Runtime Top-K; no export needed
+
+# ---------------------------------------------------------------------------
+# Matchers
+# ---------------------------------------------------------------------------
+lightglue:
+  models:                 # one model per extractor (descriptor dim must match)
+    superpoint: ../models/superpoint/gim_lightglue_for_superpoint_512_depth9.fp16.onnx
+    aliked: ../models/aliked/lightglue_for_aliked_512_depth9.fp16.onnx
+  filter_threshold: 0.1   # discard matches with confidence below this
+
+mnn:
+  min_similarity: null    # cosine-similarity threshold in [-1, 1]; null = off
+  ratio_thresh: null      # Lowe ratio test on descriptor distance, in (0, 1]; null = off
+
+dual_softmax:
+  filter_threshold: 0.01
+  inv_temperature: 20.0
+
+slim:
+  frame_encoder_model: ../models/slim/slim_frame_encoder_640x640.fp16.onnx
+  pair_backbone_model: ../models/slim/slim_pair_backbone_640x640.fp16.onnx
+  coarse_model: ../models/slim/slim_coarse_640x640_k512.fp16.onnx
+  refine_model: ../models/slim/slim_refine_640x640.fp16.onnx
+  max_coarse_matches: 6000
+  max_fine_matches: 6000
+  fine_temperature: 0.009168278
+  coarse_threshold: 0.1
+  fine_threshold: 0.03
+  refine: true
+  refine_batch_size: 256
+
+
+# ---------------------------------------------------------------------------
+# Homography estimation (cv2.findHomography with USAC_MAGSAC, i.e. MAGSAC++)
+#   reproj_thresh is an upper bound on the noise level, not a hard inlier cutoff
+# ---------------------------------------------------------------------------
+homography:
+  reproj_thresh: 3.0      # inlier threshold in pixels
+  confidence: 0.995
+  max_iters: 2000

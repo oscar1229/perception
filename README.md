@@ -1,6 +1,6 @@
 # Perception
 
-计算机视觉与感知算法库，包含图像拼接和双目匹配等模块。
+计算机视觉与感知算法库，包含图像拼接、关键点检测与匹配、双目匹配等模块。
 
 ## 模块列表
 
@@ -12,6 +12,10 @@
 - **[平面图像拼接](./image_stitching/planar_image_stitching/)** — 基于双目平面相机的宽幅全景拼接，适用于前向监控、全景摄像等场景
 
 两个模块均针对 SpacemiT RISC-V 平台优化，使用 MPP 硬件解码与 GPU 实时渲染。
+
+### [关键点检测与匹配 (Keypoint Detection and Matching)](./keypoint_detect/)
+
+基于 C++ 和 ONNX Runtime，支持用 SuperPoint、ALIKED 或 TraqPoint 提取关键点和描述子后进行匹配，也支持用 SLiM 直接匹配两张图像。示例使用 MAGSAC++ 估计单应矩阵，并保存匹配点和图像对齐结果。
 
 ### [双目匹配 (Stereo Matching)](./stereo_matching/)
 
@@ -38,6 +42,13 @@ cd image_stitching/planar_image_stitching
 cmake -B build && cmake --build build -j8
 ./run_planar.sh
 
+# 关键点检测与匹配（默认 SLiM 配置，需先按模块 README 配置依赖）
+cd keypoint_detect
+bash models/slim/download.sh
+cd cpp
+cmake -S . -B build && cmake --build build -j
+./build/demo ../config/config.yaml
+
 # 双目匹配（Middlebury 图片）
 cd stereo_matching
 STEREO_MODEL=/path/to/tensor/LAS2_M_288x384.fp16.onnx \
@@ -53,11 +64,15 @@ STEREO_MODEL=/path/to/tensor/LAS2_M_288x384.fp16.onnx \
 perception/
 ├── README.md                          # 本文档
 ├── image_stitching/                   # 图像拼接模块
-    ├── README.md                      # 拼接模块总览
-    ├── fisheye_image_stitching/       # 鱼眼环视拼接
-    │   └── README.md
-    └── planar_image_stitching/        # 平面全景拼接
-        └── README.md
+│   ├── README.md                      # 拼接模块总览
+│   ├── fisheye_image_stitching/       # 鱼眼环视拼接
+│   │   └── README.md
+│   └── planar_image_stitching/        # 平面全景拼接
+│       └── README.md
+├── keypoint_detect/                   # 关键点检测与匹配
+│   ├── config/config.yaml             # 模型选择与运行参数
+│   ├── models/                        # 模型下载脚本
+│   └── cpp/                           # C++ 实现与示例
 └── stereo_matching/                   # LAS2 双目视差推理 SDK
     ├── include/stereo_matching.h      # 图片与张量推理接口
     ├── include/stereo_pipeline.h      # 外部 NV12 等管线接口

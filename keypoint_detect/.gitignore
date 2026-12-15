@@ -1,0 +1,14 @@
+# Build artifacts
+cpp/build/
+build/
+
+# Output (per-run results; not source)
+output/
+
+# Models are downloaded via models/*/download.sh, not tracked
+models/**/*.onnx
+
+# Editor / OS cruft
+*.swp
+.DS_Store
+*~
