@@ -14,6 +14,22 @@
 
 表中列出参考实现推荐的配对。`dual_softmax` 本身是通用描述子匹配器，并不依赖提取器专用权重。`none` 和 `slim` 必须一起使用。
 
+
+## 不同组合的输出效果
+
+以下图片使用仓库中的 `assets/1.jpg` 和 `assets/3.jpg`，通过 `cpp/build/demo` 生成。每个组合展示匹配结果、关键点和透视变换后的右图。README 图片按比例缩小至最长边 1000 像素，并进行 JPEG 压缩。
+
+| 组合 | 匹配结果 | 关键点 | 透视变换 |
+|---|---|---|---|
+| SuperPoint + LightGlue | ![matches](assets/effects/superpoint_lightglue/matches.jpg) | ![keypoints](assets/effects/superpoint_lightglue/keypoints.jpg) | ![warped](assets/effects/superpoint_lightglue/warped_right.jpg) |
+| SuperPoint + MNN | ![matches](assets/effects/superpoint_mnn/matches.jpg) | ![keypoints](assets/effects/superpoint_mnn/keypoints.jpg) | ![warped](assets/effects/superpoint_mnn/warped_right.jpg) |
+| ALIKED n16rot + LightGlue | ![matches](assets/effects/aliked_lightglue/matches.jpg) | ![keypoints](assets/effects/aliked_lightglue/keypoints.jpg) | ![warped](assets/effects/aliked_lightglue/warped_right.jpg) |
+| ALIKED n16rot + MNN | ![matches](assets/effects/aliked_mnn/matches.jpg) | ![keypoints](assets/effects/aliked_mnn/keypoints.jpg) | ![warped](assets/effects/aliked_mnn/warped_right.jpg) |
+| TraqPoint + Dual Softmax | ![matches](assets/effects/traqpoint_dual_softmax/matches.jpg) | ![keypoints](assets/effects/traqpoint_dual_softmax/keypoints.jpg) | ![warped](assets/effects/traqpoint_dual_softmax/warped_right.jpg) |
+| TraqPoint + MNN | ![matches](assets/effects/traqpoint_mnn/matches.jpg) | ![keypoints](assets/effects/traqpoint_mnn/keypoints.jpg) | ![warped](assets/effects/traqpoint_mnn/warped_right.jpg) |
+| SLiM | ![matches](assets/effects/slim/matches.jpg) | ![keypoints](assets/effects/slim/keypoints.jpg) | ![warped](assets/effects/slim/warped_right.jpg) |
+
+
 ## 目录结构
 
 ```text
@@ -162,7 +178,32 @@ postprocess 内部（256×64×64 描述子图，512 个关键点）：
 
 ## 编译与运行
 
-`CMakeLists.txt` 中为各依赖设置了默认路径，在自己的机器上编译时，通过以下 CMake 变量改成实际位置：
+### 目标板系统依赖
+
+在已配置 Bianbu / SpaceMIT 软件源的 K3 目标板上安装系统依赖。OpenCV、SpaceMIT ONNX Runtime 和 yaml-cpp 都使用 apt 包安装。
+
+```bash
+sudo apt update
+sudo apt install build-essential cmake opencv-spacemit spacemit-onnxruntime libyaml-cpp-dev python3 curl openssl
+/opt/opencv-spacemit/bin/opencv_version
+```
+
+确认输出的 OpenCV 版本为 5.x。本文验证使用 `opencv-spacemit` 5.0.0 和 `spacemit-onnxruntime` 2.0.8。系统 OpenCV 安装在 `/opt/opencv-spacemit`，SpaceMIT ONNX Runtime 的头文件和库分别安装在 `/usr/include`、`/usr/lib`，其中包含 SpaceMIT EP。
+
+CMake 默认搜索系统 OpenCV 和 yaml-cpp，`ONNXRUNTIME_DIR` 默认为 `/usr`。从 `keypoint_detect/` 进入 `cpp/` 后构建和运行。
+
+```bash
+cd cpp
+cmake -S . -B build/system -DCMAKE_BUILD_TYPE=Release \
+    -DOpenCV_DIR=/opt/opencv-spacemit/lib/cmake/opencv5 \
+    -DONNXRUNTIME_DIR=/usr
+cmake --build build/system -j4
+./build/system/demo
+```
+
+### 使用独立安装包
+
+通过以下 CMake 变量指定依赖位置。
 
 | CMake 变量 | 指向 |
 |---|---|
@@ -170,19 +211,18 @@ postprocess 内部（256×64×64 描述子图，512 个关键点）：
 | `yaml-cpp_DIR` | 包含 `yaml-cpp-config.cmake` 的目录，通常是 `<yaml-cpp 安装目录>/lib/cmake/yaml-cpp` |
 | `ONNXRUNTIME_DIR` | ONNX Runtime 预编译包的解压目录，其中包含 `include/` 和 `lib/` |
 
-也可以直接修改 `CMakeLists.txt` 开头的这三个默认值。
-
-`CMakeLists.txt` 会在未指定 `CMAKE_BUILD_TYPE` 时默认 `Release`。这一点很重要：空构建类型会让 CMake 只传 `-std=gnu++17`，等价于 `-O0`，host 侧后处理会慢约 3 倍。调试时用 `-DCMAKE_BUILD_TYPE=Debug` 覆盖即可。
+以下示例使用原有独立安装目录。将两处路径替换为实际安装位置，从 `keypoint_detect/` 进入 `cpp/` 后执行。使用自编译 yaml-cpp 时，再传入 `-Dyaml-cpp_DIR=<yaml-cpp 配置目录>`。
 
 ```bash
 cd cpp
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-    -DOpenCV_DIR=<OpenCV 安装目录>/lib/cmake/opencv5 \
-    -Dyaml-cpp_DIR=<yaml-cpp 安装目录>/lib/cmake/yaml-cpp \
-    -DONNXRUNTIME_DIR=<ONNX Runtime 解压目录>
-cmake --build build -j
-./build/demo
+cmake -S . -B build/standalone -DCMAKE_BUILD_TYPE=Release \
+    -DOpenCV_DIR=/root/c_envs/opencv/opencv5_install/lib/cmake/opencv5 \
+    -DONNXRUNTIME_DIR=/root/c_envs/spacemit_ort/spacemit-ort.riscv64.2.0.8
+cmake --build build/standalone -j4
+./build/standalone/demo
 ```
+
+两种安装方式使用各自的构建目录，以避免复用另一套依赖的 CMake 缓存。未指定 `CMAKE_BUILD_TYPE` 时默认使用 `Release`，调试时可用 `-DCMAKE_BUILD_TYPE=Debug` 覆盖。
 
 在项目根目录运行脚本，从 SpaceMIT 模型归档下载 TraqPoint 权重并校验 SHA-256：
 
@@ -352,13 +392,34 @@ PointPairs inliers = select_pairs(pairs, h.inliers);
 
 ### 回归测试
 
-在 `keypoint_detect/` 下运行 `bash models/superpoint/download.sh` 和 `bash models/slim/download.sh` 准备模型后，可执行以下测试。下载故障测试使用 Python 标准库、`curl` 和 `openssl` 创建本机 HTTPS 服务。
+先按“编译与运行”安装系统依赖或准备独立安装包。从 `keypoint_detect/` 下载测试模型。
 
 ```bash
-cmake -S cpp -B cpp/build -DBUILD_TESTING=ON
-cmake --build cpp/build -j4
-KEYPOINT_TEST_PROVIDER=SpaceMITExecutionProvider ctest --test-dir cpp/build --output-on-failure
+bash models/superpoint/download.sh
+bash models/slim/download.sh
 ```
+
+使用目标板系统依赖时，显式指定 OpenCV 和 ONNX Runtime 路径。
+
+```bash
+cmake -S cpp -B cpp/build/system -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+    -DOpenCV_DIR=/opt/opencv-spacemit/lib/cmake/opencv5 \
+    -DONNXRUNTIME_DIR=/usr
+cmake --build cpp/build/system -j4
+KEYPOINT_TEST_PROVIDER=SpaceMITExecutionProvider ctest --test-dir cpp/build/system --output-on-failure
+```
+
+使用独立安装包时，将下列 OpenCV 和 ONNX Runtime 路径替换为实际安装位置。使用自编译 yaml-cpp 时，同时传入 `-Dyaml-cpp_DIR=<yaml-cpp 配置目录>`。
+
+```bash
+cmake -S cpp -B cpp/build/standalone -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+    -DOpenCV_DIR=/root/c_envs/opencv/opencv5_install/lib/cmake/opencv5 \
+    -DONNXRUNTIME_DIR=/root/c_envs/spacemit_ort/spacemit-ort.riscv64.2.0.8
+cmake --build cpp/build/standalone -j4
+KEYPOINT_TEST_PROVIDER=SpaceMITExecutionProvider ctest --test-dir cpp/build/standalone --output-on-failure
+```
+
+下载故障测试使用 Python 标准库、`curl` 和 `openssl` 创建本机 HTTPS 服务。
 
 `KEYPOINT_TEST_PROVIDER` 默认使用 `CPUExecutionProvider`。测试覆盖模型通道误配置、输入缓冲区长度、并发提取、空白图像、不同关键点数匹配、下载故障恢复以及三张可视化文件的写入失败。
 
