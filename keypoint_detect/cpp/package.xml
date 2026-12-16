@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>keypoint_detect</name>
+  <version>0.1.0</version>
+  <description>Keypoint extraction, image matching and homography estimation.</description>
+  <maintainer email="robot_team@spacemit.com">SpacemiT Robot Team</maintainer>
+
+  <system_depend arch="riscv64">opencv-spacemit</system_depend>
+  <system_depend arch="riscv64">spacemit-onnxruntime</system_depend>
+  <system_depend>libyaml-cpp-dev</system_depend>
+  <system_depend realm="host" check_kind="command">curl</system_depend>
+  <system_depend realm="host" required="optional" check_kind="command">python3</system_depend>
+  <system_depend realm="host" required="optional" check_kind="command">openssl</system_depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>

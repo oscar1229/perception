@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>planar_image_stitching</name>
+  <version>0.1.0</version>
+  <description>Planar panorama stitching with MPP, ONNX Runtime and OpenGL ES.</description>
+  <maintainer email="robot_team@spacemit.com">SpacemiT Robot Team</maintainer>
+
+  <depend>components/multimedia/mpp</depend>
+  <system_depend arch="riscv64">opencv-spacemit</system_depend>
+  <system_depend arch="riscv64">spacemit-onnxruntime</system_depend>
+  <system_depend>libegl-dev</system_depend>
+  <system_depend>libgles-dev</system_depend>
+  <system_depend>libx11-dev</system_depend>
+  <system_depend>libgbm-dev</system_depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>

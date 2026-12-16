@@ -1,0 +1,39 @@
+# PLNet demo configuration, loaded by ./build/plnet_demo automatically
+# (pass --config other.yaml to use another file).
+# Relative paths are resolved against the directory of this file (cpp/),
+# so it works from any working directory. Absolute paths are used as is.
+# Command-line options (--key value) override values given here.
+
+# detect: keypoints + lines on image0      -> output_dir/plnet_result.jpg
+# match : point-line matching image0/image1 -> output_dir/{plnet_features,point_matches,line_matches}.jpg
+mode: match
+
+# Input images (image1 is only used in match mode)
+image0: assets/DSC_0410.JPG
+image1: assets/DSC_0411.JPG
+
+# Output directory for results (created if missing)
+output_dir: output
+
+# Models and inference
+stage0_path: models/plnet_s0_320x448.fp16.onnx
+stage1_path: models/plnet_s1_320x448.fp16.onnx
+provider: auto           # auto | cpu | spacemit (SpaceMIT EP, needs libspacemit_ep)
+num_threads: 4           # CPU EP intra-op threads, or SpaceMIT EP internal threads
+affinity: ""  # AI core ids, empty for no binding (ignored by CPU EP)
+
+# PLNet detection parameters
+keypoint_threshold: 0.004
+max_keypoints: 1000      # -1 keeps all
+nms_mode: greedy         # greedy (default, score-first) | maxpool (original)
+line_threshold: 0.75     # minimum line score
+line_length: 50          # minimum line length, model-input (448x320) pixels
+
+# Matching parameters (match mode)
+mnn_threshold: 0.7
+ransac_px: 4.0
+
+# Performance / debugging
+warmup: 1                # untimed runs per image; the first run initializes the EP kernels
+runs: 3                  # timed runs per image, reported as mean / min / max
+dump: false              # write raw detections to output_dir/features{0,1}.txt

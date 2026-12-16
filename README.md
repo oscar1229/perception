@@ -17,6 +17,10 @@
 
 基于 C++ 和 ONNX Runtime，支持用 SuperPoint、ALIKED 或 TraqPoint 提取关键点和描述子后进行匹配，也支持用 SLiM 直接匹配两张图像。示例使用 MAGSAC++ 估计单应矩阵，并保存匹配点和图像对齐结果。
 
+### [PLNet 点线检测与匹配](./plnet/README.md)
+
+PLNet 联合检测图像中的关键点和线段，并在图像对之间建立点匹配和线匹配，支持 CPU 和 SpaceMIT 推理后端。[查看三种输出效果](./plnet/README.md#输出效果)
+
 ### [双目匹配 (Stereo Matching)](./stereo_matching/)
 
 面向 K3 的 LAS2 双目匹配库。支持左右图片的视差推理，以及外部 NV12 帧的校正、米制深度和对齐 RGB 输出。模型按接口单独准备。
@@ -28,28 +32,67 @@
 - **图形 API**：OpenGL ES 3.2 (Mesa 24.2)
 - **视频解码**：MPP (Media Process Platform) 硬件加速
 
-## 快速开始
+## SDK 构建
 
-每个模块都是独立的，按需选择：
+每个独立 CMake 工程都在 `CMakeLists.txt` 同级提供 `package.xml`。从 `spacemit_robot/` 根目录执行对应命令，SDK 会读取该包的系统依赖。加上 `--with-deps` 可先构建清单中的 SDK 依赖。
+
+| 模块 | SDK 构建命令 |
+|---|---|
+| 关键点检测与匹配 | `./build/build.sh package components/perception/keypoint_detect/cpp` |
+| PLNet 点线检测与匹配 | `./build/build.sh package components/perception/plnet` |
+| 双目匹配 | `./build/build.sh package components/perception/stereo_matching --with-deps` |
+| 鱼眼图像拼接 | `./build/build.sh package components/perception/image_stitching/fisheye_image_stitching --with-deps` |
+| 平面图像拼接 | `./build/build.sh package components/perception/image_stitching/planar_image_stitching --with-deps` |
+
+关键点检测和 PLNet 使用 OpenCV 5。两个拼接模块的预编译库依赖 OpenCV 4.14。两套版本共存时，可为拼接模块单独指定 OpenCV 4.14 的配置目录，例如将以下路径替换为实际安装位置后执行。
 
 ```bash
-# 鱼眼拼接（四路相机环视）
-cd image_stitching/fisheye_image_stitching
-./run_live_vi.sh
+SROBOTIS_CMAKE_EXTRA_ARGS="-DOpenCV_DIR=/path/to/opencv414/lib/cmake/opencv4" \
+    ./build/build.sh package components/perception/image_stitching/planar_image_stitching --with-deps
+```
 
-# 平面拼接（双目宽幅全景）
+SDK 默认将各包构建到 `output/build/cmake/pkgs/`。下方快速开始使用模块内的 `build/` 目录，从 `perception/` 开始执行所选模块的命令。
+
+## 快速开始
+
+### 鱼眼拼接（四路相机环视）
+
+```bash
+cd image_stitching/fisheye_image_stitching
+cmake -B build && cmake --build build -j8
+./run_live_vi.sh
+```
+
+### 平面拼接（双目宽幅全景）
+
+```bash
 cd image_stitching/planar_image_stitching
 cmake -B build && cmake --build build -j8
 ./run_planar.sh
+```
 
-# 关键点检测与匹配（默认 SLiM 配置，需先按模块 README 配置依赖）
+### 关键点检测与匹配（默认 SLiM 配置，需先按模块 README 配置依赖）
+
+```bash
 cd keypoint_detect
 bash models/slim/download.sh
 cd cpp
 cmake -S . -B build && cmake --build build -j
 ./build/demo ../config/config.yaml
+```
 
-# 双目匹配（Middlebury 图片）
+### PLNet 点线检测与匹配
+
+```bash
+cd plnet
+bash assets/download_images.sh
+bash models/download_models.sh
+cmake -B build && cmake --build build -j4
+./build/plnet_demo
+```
+
+### 双目匹配（Middlebury 图片）
+```bash
 cd stereo_matching
 STEREO_MODEL=/path/to/tensor/LAS2_M_288x384.fp16.onnx \
   STEREO_LEFT=/path/to/im0.png STEREO_RIGHT=/path/to/im1.png ./run.sh
@@ -73,6 +116,7 @@ perception/
 │   ├── config/config.yaml             # 模型选择与运行参数
 │   ├── models/                        # 模型下载脚本
 │   └── cpp/                           # C++ 实现与示例
+├── plnet/                             # 关键点与线段的联合检测和匹配
 └── stereo_matching/                   # LAS2 双目视差推理 SDK
     ├── include/stereo_matching.h      # 图片与张量推理接口
     ├── include/stereo_pipeline.h      # 外部 NV12 等管线接口

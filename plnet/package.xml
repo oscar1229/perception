@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>plnet</name>
+  <version>1.0.0</version>
+  <description>PLNet point and line detection and matching with ONNX Runtime and OpenCV.</description>
+  <maintainer email="robot_team@spacemit.com">SpacemiT Robot Team</maintainer>
+
+  <system_depend arch="riscv64">opencv-spacemit</system_depend>
+  <system_depend arch="riscv64">spacemit-onnxruntime</system_depend>
+  <system_depend realm="host" check_kind="command">curl</system_depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>
