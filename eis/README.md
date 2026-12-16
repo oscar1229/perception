@@ -1,4 +1,4 @@
-# C++ 在线视频增稳 Demo
+# EIS 在线视频增稳（C++）
 
 本工程只保留有限 IMU 前瞻的逐帧增稳路径。程序按 JSON 时间戳读取陀螺仪与加速度计，用在线 VQF 估计姿态，再按帧 PTS 渲染增稳画面。完整时序和代码说明见[在线处理流程](docs/online-stabilization.md)。
 
@@ -14,13 +14,29 @@
 
 网络中断后，重新执行同一命令可从 `data/GoPro Hero 6.MP4.part` 续传。脚本在 SHA-256 校验通过后才将临时文件改为正式文件名。已有视频通过校验时会跳过下载。若校验失败，请将提示中的文件移走再重新运行脚本。
 
+## SDK 构建
+
+在 `spacemit_robot/` 根目录构建 EIS 并运行模块测试。SDK 根据 `package.xml` 检查依赖，`test.yaml` 单独构建关闭 Vulkan 的版本并运行 6 项 CTest，测试可在无显示器和示例视频的环境中执行。
+
+```bash
+./build/build.sh package components/perception/eis
+python3 scripts/test/run_tests.py run --module components/perception/eis --scope pr
+```
+
+默认安装目录为 `output/staging/`。首次从安装目录运行时，在工作区根目录执行以下命令，下载脚本会将示例视频放到配置文件对应的 `data/` 目录。
+
+```bash
+./output/staging/share/eis/data/download.sh
+./output/staging/bin/imu_stabilizer output/staging/share/eis/config/gopro6_online.json
+```
+
 ## 构建和运行
 
-在同一项目根目录执行以下命令。
+独立构建时，在 `eis/` 目录执行以下命令。示例配置默认预览，需要 Vulkan 后端和图形会话。无显示器或关闭 Vulkan 时，先将配置中的 `output.mode` 改为 `video`，使用带 `libx264` 编码器的 FFmpeg 导出 MP4。
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j 4
+cmake --build build -j4
 ctest --test-dir build --output-on-failure
 ./build/imu_stabilizer config/gopro6_online.json
 ```

@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(imu_stabilizer LANGUAGES CXX)
 
+include(GNUInstallDirs)
+
 # A default single-config build is used for playback on the target board.
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -121,3 +123,17 @@ if(BUILD_TESTING)
     target_link_libraries(sampling_test PRIVATE stabilizer)
     add_test(NAME sampling_lanczos4 COMMAND sampling_test)
 endif()
+
+install(TARGETS imu_stabilizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES config/gopro6_online.json
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/eis/config)
+install(FILES data/gopro6_imu_reference.json
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/eis/data)
+install(PROGRAMS data/download.sh
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/eis/data)
+install(FILES README.md LICENSE
+    DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(DIRECTORY docs/
+    DESTINATION ${CMAKE_INSTALL_DOCDIR}/docs)
+install(FILES third_party/vqf/LICENSE
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/eis-vqf)
