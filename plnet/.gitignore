@@ -1,0 +1,5 @@
+build/
+output/
+models/*.onnx
+/assets/DSC_0410.JPG
+/assets/DSC_0411.JPG

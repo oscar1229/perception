@@ -17,6 +17,10 @@
 
 基于 C++ 和 ONNX Runtime，支持用 SuperPoint、ALIKED 或 TraqPoint 提取关键点和描述子后进行匹配，也支持用 SLiM 直接匹配两张图像。示例使用 MAGSAC++ 估计单应矩阵，并保存匹配点和图像对齐结果。
 
+### [PLNet 点线检测与匹配](./plnet/README.md)
+
+PLNet 联合检测图像中的关键点和线段，并在图像对之间建立点匹配和线匹配，支持 CPU 和 SpaceMIT 推理后端。[查看三种输出效果](./plnet/README.md#输出效果)
+
 ### [双目匹配 (Stereo Matching)](./stereo_matching/)
 
 面向 K3 的 LAS2 双目匹配库。支持左右图片的视差推理，以及外部 NV12 帧的校正、米制深度和对齐 RGB 输出。模型按接口单独准备。
@@ -73,6 +77,7 @@ perception/
 │   ├── config/config.yaml             # 模型选择与运行参数
 │   ├── models/                        # 模型下载脚本
 │   └── cpp/                           # C++ 实现与示例
+├── plnet/                             # 关键点与线段的联合检测和匹配
 └── stereo_matching/                   # LAS2 双目视差推理 SDK
     ├── include/stereo_matching.h      # 图片与张量推理接口
     ├── include/stereo_pipeline.h      # 外部 NV12 等管线接口
