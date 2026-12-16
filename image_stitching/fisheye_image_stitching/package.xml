@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>fisheye_image_stitching</name>
+  <version>0.1.0</version>
+  <description>Four-camera surround-view stitching with MPP capture and OpenGL ES rendering.</description>
+  <maintainer email="robot_team@spacemit.com">SpacemiT Robot Team</maintainer>
+
+  <depend>components/multimedia/mpp</depend>
+  <system_depend arch="riscv64">opencv-spacemit</system_depend>
+  <system_depend>libegl-dev</system_depend>
+  <system_depend>libgles-dev</system_depend>
+  <system_depend>libx11-dev</system_depend>
+  <system_depend>libgbm-dev</system_depend>
+  <system_depend>libgoogle-glog-dev</system_depend>
+  <system_depend>libassimp-dev</system_depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>
