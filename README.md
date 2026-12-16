@@ -49,7 +49,7 @@ PLNet 联合检测图像中的关键点和线段，并在图像对之间建立�
 | 鱼眼图像拼接 | `./build/build.sh package components/perception/image_stitching/fisheye_image_stitching --with-deps` |
 | 平面图像拼接 | `./build/build.sh package components/perception/image_stitching/planar_image_stitching --with-deps` |
 
-EIS 使用 OpenCV 4，关键点检测和 PLNet 使用 OpenCV 5。两个拼接模块的预编译库依赖 OpenCV 4.14。两套版本共存时，可为拼接模块单独指定 OpenCV 4.14 的配置目录，例如将以下路径替换为实际安装位置后执行。
+EIS 支持 OpenCV 4 和 5，板端优先使用 OpenCV 5。关键点检测和 PLNet 使用 OpenCV 5。两个拼接模块的预编译库依赖 OpenCV 4.14。两套版本共存时，可为拼接模块单独指定 OpenCV 4.14 的配置目录，例如将以下路径替换为实际安装位置后执行。
 
 ```bash
 SROBOTIS_CMAKE_EXTRA_ARGS="-DOpenCV_DIR=/path/to/opencv414/lib/cmake/opencv4" \

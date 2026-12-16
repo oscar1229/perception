@@ -10,7 +10,14 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc video)
+# Prefer the board's OpenCV 5 package while honoring an explicit OpenCV_DIR.
+find_package(OpenCV REQUIRED COMPONENTS core imgproc video
+    HINTS /opt/opencv-spacemit/lib/cmake/opencv5)
+if(OpenCV_VERSION_MAJOR GREATER_EQUAL 5)
+    find_package(OpenCV REQUIRED COMPONENTS features geometry)
+elseif(OpenCV_VERSION_MAJOR LESS 4)
+    message(FATAL_ERROR "EIS requires OpenCV 4 or later")
+endif()
 find_package(Eigen3 3.3 REQUIRED NO_MODULE)
 find_package(nlohmann_json 3.2 REQUIRED)
 find_package(PkgConfig REQUIRED)
@@ -42,6 +49,8 @@ target_compile_options(stabilizer PRIVATE -Wall -Wextra -Wpedantic -ffp-contract
 add_executable(imu_stabilizer test/main.cpp src/video/video.cpp src/video/encoding.cpp)
 target_link_libraries(imu_stabilizer PRIVATE stabilizer PkgConfig::FFMPEG)
 target_compile_options(imu_stabilizer PRIVATE -Wall -Wextra -Wpedantic)
+# The board OpenCV libraries live outside the system loader search path.
+set_property(TARGET imu_stabilizer PROPERTY INSTALL_RPATH_USE_LINK_PATH ON)
 
 # Default to preview when its build dependencies are available.
 set(display_default OFF)

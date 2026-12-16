@@ -8,7 +8,8 @@
 
   <system_depend>libeigen3-dev</system_depend>
   <system_depend>nlohmann-json3-dev</system_depend>
-  <system_depend>libopencv-dev</system_depend>
+  <system_depend arch="riscv64">opencv-spacemit</system_depend>
+  <system_depend arch="x86_64,aarch64,arm64">libopencv-dev</system_depend>
   <system_depend>libavcodec-dev</system_depend>
   <system_depend>libavformat-dev</system_depend>
   <system_depend>libavutil-dev</system_depend>

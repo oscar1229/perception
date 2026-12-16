@@ -82,12 +82,16 @@ IMU JSON 每行依次为时间 ms、三轴角速度 rad/s、三轴加速度 m/s�
 
 ## 依赖
 
-需要 C++17、CMake、Eigen3、nlohmann-json、OpenCV 4（core、imgproc、video）、pkg-config、FFmpeg 开发库及 libx264。程序按平台性能运行，配置中的 30 fps 为输入视频的标称帧率。
+需要 C++17、CMake、Eigen3、nlohmann-json、OpenCV 4 或 5（core、imgproc、video）、pkg-config、FFmpeg 开发库及 libx264。程序按平台性能运行，配置中的 30 fps 为输入视频的标称帧率。
 
 ```bash
-sudo apt install build-essential cmake libeigen3-dev nlohmann-json3-dev libopencv-dev \
+sudo apt install build-essential cmake libeigen3-dev nlohmann-json3-dev opencv-spacemit \
   pkg-config libavcodec-dev libavformat-dev libavutil-dev
 ```
+
+上面的命令适用于已配置 SpacemiT 软件源的目标板。普通 Debian 或 Ubuntu 可用 `libopencv-dev` 替换 `opencv-spacemit`。OpenCV 5 将角点检测和旋转矩阵接口分别移到 `features` 和 `geometry` 模块，构建时会自动引入这两个模块。
+
+板端新构建优先搜索 `/opt/opencv-spacemit/lib/cmake/opencv5`。已有构建目录切换版本时，通过 `-DOpenCV_DIR` 指定包含 `OpenCVConfig.cmake` 的目录，例如运行 `cmake -S . -B build -DOpenCV_DIR=/opt/opencv-spacemit/lib/cmake/opencv5` 后重新编译。
 
 VQF 使用 `third_party/vqf` 中的在线 C++ 实现。
 
