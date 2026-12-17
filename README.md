@@ -1,6 +1,6 @@
 # Perception
 
-计算机视觉与感知算法库，包含图像拼接、关键点检测与匹配、双目匹配等模块。
+计算机视觉与感知算法库，包含图像拼接、关键点检测与匹配、点线匹配、视频增稳和双目匹配等模块。
 
 ## 模块列表
 
@@ -21,6 +21,10 @@
 
 PLNet 联合检测图像中的关键点和线段，并在图像对之间建立点匹配和线匹配，支持 CPU 和 SpaceMIT 推理后端。[查看三种输出效果](./plnet/README.md#输出效果)
 
+### [EIS 在线视频增稳](./eis/)
+
+使用 IMU 数据对鱼眼视频进行在线增稳，支持 H.264 导出和可选 Vulkan 预览。
+
 ### [双目匹配 (Stereo Matching)](./stereo_matching/)
 
 面向 K3 的 LAS2 双目匹配库。支持左右图片的视差推理，以及外部 NV12 帧的校正、米制深度和对齐 RGB 输出。模型按接口单独准备。
@@ -40,11 +44,12 @@ PLNet 联合检测图像中的关键点和线段，并在图像对之间建立�
 |---|---|
 | 关键点检测与匹配 | `./build/build.sh package components/perception/keypoint_detect/cpp` |
 | PLNet 点线检测与匹配 | `./build/build.sh package components/perception/plnet` |
+| EIS 在线视频增稳 | `./build/build.sh package components/perception/eis` |
 | 双目匹配 | `./build/build.sh package components/perception/stereo_matching --with-deps` |
 | 鱼眼图像拼接 | `./build/build.sh package components/perception/image_stitching/fisheye_image_stitching --with-deps` |
 | 平面图像拼接 | `./build/build.sh package components/perception/image_stitching/planar_image_stitching --with-deps` |
 
-关键点检测和 PLNet 使用 OpenCV 5。两个拼接模块的预编译库依赖 OpenCV 4.14。两套版本共存时，可为拼接模块单独指定 OpenCV 4.14 的配置目录，例如将以下路径替换为实际安装位置后执行。
+EIS 支持 OpenCV 4 和 5，板端优先使用 OpenCV 5。关键点检测和 PLNet 使用 OpenCV 5。两个拼接模块的预编译库依赖 OpenCV 4.14。两套版本共存时，可为拼接模块单独指定 OpenCV 4.14 的配置目录，例如将以下路径替换为实际安装位置后执行。
 
 ```bash
 SROBOTIS_CMAKE_EXTRA_ARGS="-DOpenCV_DIR=/path/to/opencv414/lib/cmake/opencv4" \
@@ -91,6 +96,18 @@ cmake -B build && cmake --build build -j4
 ./build/plnet_demo
 ```
 
+### EIS 在线视频增稳
+
+在有 Vulkan 和图形会话的目标板上，默认配置会打开预览窗口。无显示器时，按 [EIS 运行说明](./eis/README.md#构建和运行) 将 `output.mode` 设为 `video` 后导出 MP4。
+
+```bash
+cd eis
+./data/download.sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+./build/imu_stabilizer config/gopro6_online.json
+```
+
 ### 双目匹配（Middlebury 图片）
 ```bash
 cd stereo_matching
@@ -117,6 +134,7 @@ perception/
 │   ├── models/                        # 模型下载脚本
 │   └── cpp/                           # C++ 实现与示例
 ├── plnet/                             # 关键点与线段的联合检测和匹配
+├── eis/                               # IMU 视频增稳
 └── stereo_matching/                   # LAS2 双目视差推理 SDK
     ├── include/stereo_matching.h      # 图片与张量推理接口
     ├── include/stereo_pipeline.h      # 外部 NV12 等管线接口

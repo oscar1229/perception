@@ -1,0 +1,16 @@
+version: 1
+module: components/perception/eis
+
+tests:
+  - name: eis-cpu-ctest
+    description: Build the CPU backend and run the stabilization tests without a display or sample video.
+    category: functional
+    scopes: [pr, scheduled, release, manual]
+    timeout_s: 600
+    workdir: module
+    command: |
+      set -euo pipefail
+      build_dir="${SROBOTIS_TEST_ARTIFACT_DIR}/build"
+      cmake -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DEIS_VULKAN_DISPLAY=OFF -DBUILD_TESTING=ON
+      cmake --build "$build_dir" -j2
+      ctest --test-dir "$build_dir" --output-on-failure --no-tests=error
