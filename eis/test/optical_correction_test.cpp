@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "motion/optical_correction.hpp"
+#include "video/optical_frame.hpp"
+
+extern "C" {
+#include <libavutil/frame.h>
+#include <libavutil/hwcontext_drm.h>
+}
+
 #include <iostream>
 #include <opencv2/core/version.hpp>
 #if CV_VERSION_MAJOR >= 5
@@ -45,6 +52,32 @@ int main() {
         check(!correction.update(blank, pose, pose), "Optical correction accepted a blank frame");
         check(!correction.update(first, std::nullopt, pose), "Optical correction accepted a missing IMU pose");
         check(!correction.update(rotated, pose, pose), "Optical correction tracked across an IMU gap");
+        // An invalid DMA-BUF is still passed to display and must fall back to IMU.
+        AVDRMFrameDescriptor descriptor{};
+        AVFrame drm{};
+        drm.format = AV_PIX_FMT_DRM_PRIME;
+        drm.width = first.cols;
+        drm.height = first.rows;
+        drm.data[0] = reinterpret_cast<uint8_t *>(&descriptor);
+        int failures = 0;
+        check(!eis::correct_frame(correction, drm, pose, pose, failures),
+                "Unmappable DRM input should skip optical correction");
+        check(failures == 1 && drm.data[0] == reinterpret_cast<uint8_t *>(&descriptor),
+                "Optical fallback changed the decoder frame");
+
+        AVFrame cpu{};
+        cpu.format = AV_PIX_FMT_NV12;
+        cpu.width = first.cols;
+        cpu.height = first.rows;
+        cpu.linesize[0] = static_cast<int>(first.step);
+        cpu.data[0] = first.data;
+        check(!eis::correct_frame(correction, cpu, pose, pose, failures),
+                "Optical tracker bridged the unmappable DRM frame");
+        cpu.data[0] = rotated.data;
+        check(eis::correct_frame(correction, cpu, pose, pose, failures).has_value(),
+                "Optical tracker did not recover on the next pair");
+        check(!eis::correct_frame(correction, drm, std::nullopt, pose, failures) && failures == 1,
+                "Missing IMU pose incorrectly attempted CPU mapping");
         return 0;
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

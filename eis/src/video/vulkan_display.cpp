@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "video/vulkan_display.hpp"
 #include "pipeline/timing.hpp"
+#include "input/config.hpp"
 #include "mapping/rolling_shutter.hpp"
+#include "video/drm_layout.hpp"
 
 #include <SDL.h>
 #include <SDL_vulkan.h>
@@ -27,10 +29,7 @@ extern "C" {
 #include <thread>
 #ifdef __linux__
 #include "video/mapped_drm_frame.hpp"
-#include <cerrno>
-#include <filesystem>  // NOLINT(build/c++17) Required by the C++17 path API.
 #include <fcntl.h>
-#include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -42,86 +41,13 @@ using Clock = std::chrono::steady_clock;
 using Usage = vk::BufferUsageFlagBits;
 using Memory = vk::MemoryPropertyFlagBits;
 
-#ifdef __linux__
-// SSH can inherit SDL's Wayland driver selection without the desktop socket name.
-void select_local_wayland_display() {
-    const char *driver = std::getenv("SDL_VIDEODRIVER");
-    if (!std::getenv("SSH_CONNECTION") || std::getenv("WAYLAND_DISPLAY") || std::getenv("WAYLAND_SOCKET") ||
-        (driver && std::strcmp(driver, "wayland") != 0) || (!driver && std::getenv("DISPLAY")))
-        return;
-
-    const char *runtime = std::getenv("XDG_RUNTIME_DIR");
-    const auto uid = geteuid();
-    const std::string directory = runtime && *runtime ? runtime : "/run/user/" + std::to_string(uid);
-    struct stat info {};
-    if (lstat(directory.c_str(), &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != uid)
-        return;
-
-    std::string display;
-    std::error_code error;
-    std::filesystem::directory_iterator entry(directory, error), end;
-    for (; !error && entry != end; entry.increment(error)) {
-        const auto name = entry->path().filename().string();
-        if (name.compare(0, 8, "wayland-") != 0 || name.size() == 8 ||
-            name.find_first_not_of("0123456789", 8) != std::string::npos)
-            continue;
-        if (lstat(entry->path().c_str(), &info) != 0 || !S_ISSOCK(info.st_mode) || info.st_uid != uid)
-            continue;
-        if (!display.empty())
-            throw std::runtime_error("Multiple Wayland displays found. Set WAYLAND_DISPLAY to select one.");
-        display = name;
-    }
-    if (error || display.empty())
-        return;
-
-    if ((!runtime || !*runtime) && SDL_setenv("XDG_RUNTIME_DIR", directory.c_str(), 1) != 0)
-        throw std::runtime_error("Cannot set XDG_RUNTIME_DIR for Wayland");
-    if (SDL_setenv("WAYLAND_DISPLAY", display.c_str(), 0) != 0)
-        throw std::runtime_error("Cannot set WAYLAND_DISPLAY");
-    std::cerr << "SSH preview: using " << directory << '/' << display << '\n';
-}
-#endif
-
-struct VideoSubsystem {
-    VideoSubsystem() {
-#ifdef __linux__
-        select_local_wayland_display();
-#endif
-        if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
-            throw std::runtime_error(std::string("SDL video: ") + SDL_GetError());
-    }
-
-    ~VideoSubsystem() { SDL_QuitSubSystem(SDL_INIT_VIDEO); }
-};
-
 struct Buffer {
     vk::UniqueDeviceMemory memory;
     vk::UniqueBuffer handle;
 };
 
 #ifdef __linux__
-constexpr uint32_t yu12 = 'Y' | ('U' << 8) | ('1' << 16) | ('2' << 24); // DRM_FORMAT_YUV420
 constexpr auto dma_handle = vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT;
-
-// The buffer shader assumes contiguous Y, U and V with no row padding, and
-// fetches 32-bit words (including the final, possibly partial word).
-vk::DeviceSize packed_yu12_size(const AVDRMFrameDescriptor &d, int w, int h) {
-    if (w <= 0 || h <= 0 || d.nb_objects != 1 || d.nb_layers != 1 ||
-        d.objects[0].fd < 0 || d.objects[0].format_modifier != 0)
-        return 0;
-    const auto &l = d.layers[0];
-    if (l.format != yu12 || l.nb_planes != 3) return 0;
-    uint64_t offset = 0;
-    for (int i = 0; i < 3; ++i) {
-        const auto &p = l.planes[i];
-        const int pitch = i ? w / 2 + w % 2 : w;
-        if (p.object_index != 0 || p.offset < 0 || uint64_t(p.offset) != offset || p.pitch != pitch)
-            return 0;
-        offset += uint64_t(pitch) * (i ? h / 2 + h % 2 : h);
-    }
-    const uint64_t bytes = (offset + 3) & ~uint64_t(3);
-    return bytes <= d.objects[0].size && bytes <= INT32_MAX ? bytes : 0;
-}
 
 bool enable_dma_buf(vk::PhysicalDevice gpu, std::vector<const char *> &extensions, bool &buffer_ok, bool &image_ok) {
     if (gpu.getProperties().apiVersion < VK_API_VERSION_1_1) return false;
@@ -188,13 +114,6 @@ Buffer import_dma_buf(vk::PhysicalDevice gpu, vk::Device device,
     return b;
 }
 
-void wait_for_producer(int fd) {
-    pollfd p{fd, POLLIN, 0}; // dma-buf implicit synchronization: wait for exclusive writer.
-    int rc;
-    do { rc = poll(&p, 1, -1); } while (rc < 0 && errno == EINTR);
-    if (rc <= 0 || !(p.revents & POLLIN) || (p.revents & (POLLERR | POLLNVAL | POLLHUP)))
-        throw std::runtime_error("Waiting for decoder DMA-BUF failed");
-}
 #endif
 
 struct PlaneImage {
@@ -275,7 +194,8 @@ struct VulkanDisplay::Impl {
     float *row_data = nullptr;
     FrameParams params{};
     std::optional<Clock::time_point> start;
-    bool open = true, rebuild = true;
+    bool pace_playback = true;
+    bool rebuild = true;
 
     void init(const Config &c, bool profile);
     void select_device();
@@ -283,9 +203,8 @@ struct VulkanDisplay::Impl {
     void init_planes(int w, int h);
     void copy_planes(vk::CommandBuffer cb);
     bool prepare_swapchain();
-    bool events();
     bool draw(const AVFrame &frame, const std::vector<Eigen::Matrix3d> &rows, double fov, double pts_ms,
-                RemapTiming &timing, StageTimes *times);
+                StageTimes *times);
     void record(uint32_t index);
     void upload(const AVFrame &frame, StageTimes *times);
     void bind_source();
@@ -522,19 +441,6 @@ void VulkanDisplay::Impl::init(const Config &c, bool profile) {
     std::copy(c.distortion.begin(), c.distortion.end(), params.distortion);
 }
 
-bool VulkanDisplay::Impl::events() {
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_QUIT ||
-            (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE) ||
-            (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE))
-            open = false;
-        if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
-            rebuild = true;
-    }
-    return open;
-}
-
 void VulkanDisplay::Impl::init_direct() {
     if (direct_pipeline) return;
     vk::DescriptorSetLayoutBinding out(0, vk::DescriptorType::eStorageImage, 1, vk::ShaderStageFlagBits::eCompute);
@@ -658,9 +564,10 @@ bool VulkanDisplay::Impl::prepare_swapchain() {
 
 #ifdef __linux__
 bool VulkanDisplay::Impl::import_atlas(const AVDRMObjectDescriptor &obj, vk::DeviceSize size) {
-    // storage-buffer imports aren't supported by all PowerVR drivers. For packed
-    // YU12, a linear RGBA8 image with an exact row pitch is a byte-addressable atlas.
-    const uint32_t height = uint32_t((size + 4095) / 4096);
+    // The atlas addresses four packed YU12 bytes per RGBA8 texel.
+    constexpr uint32_t row_bytes = 4096;
+    constexpr uint32_t width = row_bytes / 4;
+    const uint32_t height = uint32_t((size + row_bytes - 1) / row_bytes);
     if (height > gpu.getProperties().limits.maxImageDimension2D) return false;
     struct stat st{};
     if (fstat(obj.fd, &st) || st.st_size <= 0) return false;
@@ -671,14 +578,14 @@ bool VulkanDisplay::Impl::import_atlas(const AVDRMObjectDescriptor &obj, vk::Dev
     PlaneImage im;
     try {
         vk::ExternalMemoryImageCreateInfo external(dma_handle);
-        vk::ImageCreateInfo ci({}, vk::ImageType::e2D, vk::Format::eR8G8B8A8Unorm, {1024, height, 1}, 1, 1,
+        vk::ImageCreateInfo ci({}, vk::ImageType::e2D, vk::Format::eR8G8B8A8Unorm, {width, height, 1}, 1, 1,
             vk::SampleCountFlagBits::e1, vk::ImageTiling::eLinear, vk::ImageUsageFlagBits::eSampled);
         ci.setPNext(&external).setInitialLayout(vk::ImageLayout::ePreinitialized);
         im.image = device->createImageUnique(ci);
         const auto l = device->getImageSubresourceLayout(*im.image, {vk::ImageAspectFlagBits::eColor, 0, 0});
         const auto req = device->getImageMemoryRequirements(*im.image);
         const uint32_t bits = req.memoryTypeBits & props.memoryTypeBits;
-        if (!bits || l.rowPitch != 4096 || l.offset != 0 || req.size > uint64_t(st.st_size)) return false;
+        if (!bits || l.rowPitch != row_bytes || l.offset != 0 || req.size > uint64_t(st.st_size)) return false;
         const int fd = fcntl(obj.fd, F_DUPFD_CLOEXEC, 0);
         if (fd < 0) return false;
         vk::MemoryDedicatedAllocateInfo dedicated(*im.image, {});
@@ -688,8 +595,11 @@ bool VulkanDisplay::Impl::import_atlas(const AVDRMObjectDescriptor &obj, vk::Dev
         device->bindImageMemory(*im.image, *im.memory, 0);
         im.view = device->createImageViewUnique({{}, *im.image, vk::ImageViewType::e2D, ci.format, {},
             {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}});
-    } catch (const vk::DeviceLostError &) { throw; }
-        catch (const vk::SystemError &) { return false; }
+    } catch (const vk::DeviceLostError &) {
+        throw;
+    } catch (const vk::SystemError &) {
+        return false;
+    }
     atlas = std::move(im);
     vk::DescriptorImageInfo desc(*atlas_sampler, *atlas.view, vk::ImageLayout::eShaderReadOnlyOptimal);
     device->updateDescriptorSets(vk::WriteDescriptorSet(set, 6, 0, 1, vk::DescriptorType::eCombinedImageSampler, &desc), {});
@@ -740,8 +650,8 @@ void VulkanDisplay::Impl::record(uint32_t index) {
         cb.pipelineBarrier(acquire ? Stage::eTopOfPipe : Stage::eComputeShader,
                             acquire ? Stage::eComputeShader : Stage::eBottomOfPipe, {}, {}, b, {});
     };
-    const uint32_t groups_x = (params.surface_size[0] + 15) / 16;
-    const uint32_t groups_y = (params.surface_size[1] + 15) / 16;
+    const uint32_t groups_x = (params.surface_size[0] + 31) / 32;
+    const uint32_t groups_y = (params.surface_size[1] + 3) / 4;
     if (warp_cmd) {
         if (params.nv12 && sampler) {
             plane_cmd.reset();
@@ -834,8 +744,7 @@ void VulkanDisplay::Impl::upload(const AVFrame &frame, StageTimes *times) {
 }
 
 bool VulkanDisplay::Impl::draw(const AVFrame &frame, const std::vector<Eigen::Matrix3d> &rows, double fov, double pts_ms,
-                                RemapTiming &timing, StageTimes *times) {
-    timing = {};
+                                StageTimes *times) {
     if (frame.width != params.input_size[0] || frame.height != params.input_size[1] ||
         rows.empty() || rows.size() > size_t(frame.height))
         throw std::runtime_error("Unsupported Vulkan input frame or row matrices");
@@ -865,7 +774,8 @@ bool VulkanDisplay::Impl::draw(const AVFrame &frame, const std::vector<Eigen::Ma
             wait_for_producer(object.fd); // Also required before CPU-mapped fallback.
         }
         const auto size = packed_yu12_size(*d, frame.width, frame.height);
-        if (image_ok && size && frame.buf[0]) import_atlas(d->objects[0], size);
+        if (image_ok && size && frame.buf[0])
+            import_atlas(d->objects[0], size);
         if (!atlas.view && buffer_ok && size && frame.buf[0])
             imported = import_dma_buf(gpu, *device, d->objects[0], size);
         if (atlas.view || imported.handle) {
@@ -874,7 +784,8 @@ bool VulkanDisplay::Impl::draw(const AVFrame &frame, const std::vector<Eigen::Ma
             if (!decoder_frame) throw std::bad_alloc();
             params.nv12 = 0;
             if (!reported_import) {
-                std::cerr << "Vulkan input: DMA-BUF zero-copy (packed YU12, " << (atlas.view ? "linear image" : "storage buffer") << ")\n";
+                std::cerr << "Vulkan input: DMA-BUF zero-copy (packed YU12, "
+                            << (atlas.view ? "linear image" : "storage buffer") << ")\n";
                 reported_import = true;
             }
         } else {
@@ -910,7 +821,7 @@ bool VulkanDisplay::Impl::draw(const AVFrame &frame, const std::vector<Eigen::Ma
     }
 
     auto offset = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double, std::milli>(pts_ms));
-    while (events()) {
+    while (video.poll_events(&rebuild)) {
         if (rebuild && !prepare_swapchain()) {
             SDL_Delay(10);
             continue;
@@ -918,7 +829,7 @@ bool VulkanDisplay::Impl::draw(const AVFrame &frame, const std::vector<Eigen::Ma
         if (!start)
             start = Clock::now() - offset;
         auto due = *start + offset; // 对齐时间
-        if (Clock::now() < due) {
+        if (pace_playback && Clock::now() < due) {
             StageTimer timer(times, Stage::Pace);
             std::this_thread::sleep_until(std::min(due, Clock::now() + std::chrono::milliseconds(5)));
             continue;
@@ -955,21 +866,21 @@ bool VulkanDisplay::Impl::draw(const AVFrame &frame, const std::vector<Eigen::Ma
             vk::SubmitInfo warp_submit;
             warp_submit.setCommandBuffers(warp_cmd);
             device->resetFences(*fence);
-            const auto start = Clock::now();
+            const auto warp_start = Clock::now();
             queue.submit(warp_submit, *fence);
             if (device->waitForFences(*fence, true, UINT64_MAX) != vk::Result::eSuccess)
                 throw std::runtime_error("Vulkan warp fence timed out");
-            timing.fence_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+            const double fence_ms = std::chrono::duration<double, std::milli>(Clock::now() - warp_start).count();
             if (times)
-                (*times)[Stage::GpuFence] += timing.fence_ms; // Include retries after swapchain changes.
+                (*times)[Stage::GpuFence] += fence_ms; // Include retries after swapchain changes.
             if (timestamps) {
                 uint64_t ticks[2];
                 if (device->getQueryPoolResults(*timestamps, 0, 2, sizeof(ticks), ticks, sizeof(uint64_t),
                                                 vk::QueryResultFlagBits::e64) == vk::Result::eSuccess) {
                     const uint64_t mask = UINT64_MAX >> (64 - timestamp_bits);
                     const double ms = double((ticks[1] - ticks[0]) & mask) * timestamp_ns / 1e6;
-                    if (ms > 0 && ms <= timing.fence_ms)
-                        timing.device_ms = ms;
+                    if (times && ms > 0 && ms <= fence_ms)
+                        (*times)[Stage::GpuRemap] = ms;
                 }
             }
         }
@@ -994,19 +905,21 @@ bool VulkanDisplay::Impl::draw(const AVFrame &frame, const std::vector<Eigen::Ma
     return false;
 }
 
-VulkanDisplay::VulkanDisplay(const Config &config, bool profile) : impl(std::make_unique<Impl>()) {
+VulkanDisplay::VulkanDisplay(const Config &config, bool profile, bool pace_playback)
+    : impl(std::make_unique<Impl>()) {
     impl->init(config, profile);
+    impl->pace_playback = pace_playback;
 }
 
 VulkanDisplay::~VulkanDisplay() = default;
 
 bool VulkanDisplay::supports_dma_buf() const { return impl->dma_capable; }
 
-bool VulkanDisplay::is_open() { return impl->events(); }
+bool VulkanDisplay::is_open() { return impl->video.poll_events(&impl->rebuild); }
 
 bool VulkanDisplay::present(const AVFrame &frame, const std::vector<Eigen::Matrix3d> &rows, double fov, double pts_ms,
-                            RemapTiming &timing, StageTimes *times) {
-    return impl->draw(frame, rows, fov, pts_ms, timing, times);
+                            StageTimes *times) {
+    return impl->draw(frame, rows, fov, pts_ms, times);
 }
 
 } // namespace eis

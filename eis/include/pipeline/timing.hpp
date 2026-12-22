@@ -21,7 +21,8 @@ struct StageTimes {
     double &operator[](Stage stage) { return ms[static_cast<std::size_t>(stage)]; }
 
     void add(const StageTimes &frame);
-    void report(std::ostream &out, int frames, bool optical, bool display, int gpu_timed_frames, double loop_ms) const;
+    void report(std::ostream &out, int frames, bool optical, bool display, bool opengl, int gpu_timed_frames,
+                double loop_ms) const;
 };
 
 // A null destination (profiling off) also skips both clock reads.

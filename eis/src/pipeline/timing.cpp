@@ -10,7 +10,8 @@ void StageTimes::add(const StageTimes &frame) {
         ms[i] += frame.ms[i];
 }
 
-void StageTimes::report(std::ostream &out, int frames, bool optical, bool display, int gpu_timed_frames, double loop_ms) const {
+void StageTimes::report(std::ostream &out, int frames, bool optical, bool display, bool opengl, int gpu_timed_frames,
+                        double loop_ms) const {
     out << "Processing wall-time breakdown (" << frames << " completed frames)\n";
     if (frames == 0)
         return;
@@ -42,19 +43,24 @@ void StageTimes::report(std::ostream &out, int frames, bool optical, bool displa
         print(Stage::Mux, "Mux/write packets");
         print(Stage::Finalize, "Finalize output file");
     } else {
-        print(Stage::PreviousFence, "Wait for previous display submission");
+        if (!opengl)
+            print(Stage::PreviousFence, "Wait for previous display submission");
         print(Stage::UploadY, "Upload Y plane");
         print(Stage::UploadUV, "Upload chroma plane(s)");
         print(Stage::UploadRows, "Upload row matrices and frame parameters");
-        print(Stage::TextureTransfer, "Staging to textures (submit-to-fence wall time)");
         print(Stage::Pace, "Playback pacing sleep");
-        print(Stage::Acquire, "Acquire swapchain image");
-        print(Stage::GpuFence, "GPU warp (submit-to-fence wall time, upper bound)");
-        print(Stage::Present, "Submit conversion/copy and present (host calls)");
+        if (!opengl) {
+            print(Stage::TextureTransfer, "Staging to textures (submit-to-fence wall time)");
+            print(Stage::Acquire, "Acquire swapchain image");
+        }
+        print(Stage::GpuFence, opengl ? "OpenGL GPU warp and glFinish completion wait"
+                                    : "GPU warp (submit-to-fence wall time, upper bound)");
+        print(Stage::Present, opengl ? "Swap OpenGL window (host call)"
+                                    : "Submit conversion/copy and present (host calls)");
     }
     out << "  Other loop work (events, bookkeeping, etc.): " << (loop_ms - total) / frames << " ms/frame\n";
     out << "  Full processing period: " << loop_ms / frames << " ms/frame\n";
-    if (display) {
+    if (display && !opengl) {
         out << "  GPU warp (device timestamps, diagnostic only; not added): ";
         if (gpu_timed_frames)
             out << ms[static_cast<std::size_t>(Stage::GpuRemap)] / gpu_timed_frames << " ms/frame";

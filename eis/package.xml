@@ -1,11 +1,10 @@
-<?xml version="1.0"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <package format="3">
   <name>eis</name>
   <version>0.1.0</version>
-  <description>Online video stabilization with IMU fusion and optional Vulkan preview.</description>
+  <description>Online video stabilization with IMU fusion, OpenGL ES preview and optional Vulkan support.</description>
   <maintainer email="robot_team@spacemit.com">SpacemiT Robot Team</maintainer>
   <license>GPL-3.0-or-later</license>
-
   <system_depend>libeigen3-dev</system_depend>
   <system_depend>nlohmann-json3-dev</system_depend>
   <system_depend arch="riscv64">opencv-spacemit</system_depend>
@@ -13,17 +12,16 @@
   <system_depend>libavcodec-dev</system_depend>
   <system_depend>libavformat-dev</system_depend>
   <system_depend>libavutil-dev</system_depend>
-
-  <!-- The preview backend is enabled when all three dependencies are available. -->
+  <system_depend required="optional">mpp</system_depend>
+  <system_depend>libx264-dev</system_depend>
+  <system_depend>libsdl2-dev</system_depend>
+  <system_depend>libegl-dev</system_depend>
+  <system_depend>libgles-dev</system_depend>
   <system_depend required="optional">libvulkan-dev</system_depend>
-  <system_depend required="optional">libsdl2-dev</system_depend>
   <system_depend realm="host" required="optional" check_kind="command" check_arg="glslangValidator">glslang-tools</system_depend>
-
-  <!-- Tools used by data/download.sh. -->
   <system_depend realm="host" check_kind="command">curl</system_depend>
   <system_depend realm="host" check_kind="command" check_arg="sha256sum">coreutils</system_depend>
   <system_depend realm="host" check_kind="command" check_arg="flock">util-linux</system_depend>
-
   <export>
     <build_type>cmake</build_type>
   </export>

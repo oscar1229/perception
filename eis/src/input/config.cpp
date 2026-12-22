@@ -158,12 +158,17 @@ RunConfig load_run_config(const std::filesystem::path &path) {
     run.profile_stabilization = processing.value("profile_stabilization", false);
     run.zero_copy = processing.value("zero_copy", true);
     run.hardware_decode = processing.value("hardware_decode", true);
+    run.pace_playback = processing.value("pace_playback", true);
     run.input_video = resolve(input, "video", "input.video");
     const auto mode_value = output.at("mode");
     require(mode_value.is_string(), "output.mode must be a string");
     const auto mode = mode_value.get<std::string>();
-    require(mode == "video" || mode == "display", "render_mode must be video or display");
+    require(mode == "video" || mode == "display", "output.mode must be video or display");
     run.render_mode = mode == "display" ? RenderMode::Display : RenderMode::Video;
+    const auto backend_value = output.value("backend", std::string("opengl"));
+    require(backend_value == "vulkan" || backend_value == "opengl",
+            "output.backend must be vulkan or opengl");
+    run.display_backend = backend_value == "opengl" ? DisplayBackend::OpenGL : DisplayBackend::Vulkan;
     if (run.render_mode == RenderMode::Video)
         run.output_video = resolve(output, "video", "output.video");
     run.imu_json = resolve(input, "imu_json", "input.imu_json");

@@ -69,9 +69,8 @@ std::optional<Eigen::Quaterniond> estimate_rotation(const std::vector<RayPair> &
 }
 
 std::vector<RayPair> track_rays(const Config &config, const cv::Mat &previous, const cv::Mat &current,
-                                const cv::Size &full_size) {
-    std::vector<cv::Point2f> from, to, back;
-    cv::goodFeaturesToTrack(previous, from, 300, 0.01, 8);
+                                const std::vector<cv::Point2f> &from, const cv::Size &full_size) {
+    std::vector<cv::Point2f> to, back;
     if (from.empty())
         return {};
 
@@ -102,24 +101,41 @@ std::vector<RayPair> track_rays(const Config &config, const cv::Mat &previous, c
 
 } // namespace
 
+void OpticalCorrection::reset() {
+    if (pending_features_.valid())
+        pending_features_.wait();
+    pending_features_ = {};
+    previous_pose_.reset();
+}
+
 std::optional<Eigen::Quaterniond> OpticalCorrection::update(
     const cv::Mat &luma, const std::optional<Eigen::Quaterniond> &imu_pose, const Eigen::Quaterniond &target) {
     if (!imu_pose) {
-        previous_pose_.reset();
+        reset();
         return std::nullopt;
     }
 
     const double scale = std::min(1.0, 640.0 / std::max(luma.cols, luma.rows));
     const cv::Size size(cvRound(luma.cols * scale), cvRound(luma.rows * scale));
     if (std::min(size.width, size.height) < 24) {
-        previous_pose_.reset();
+        reset();
         return std::nullopt;
     }
 
+    // Consume the previous image's corner detection before reusing its buffer.
+    auto previous_features = pending_features_.valid() ? pending_features_.get() : std::vector<cv::Point2f>{};
     cv::resize(luma, current_luma_, size, 0, 0, cv::INTER_AREA);
+    // Detect this frame's corners in parallel with the previous GPU warp.
+    const cv::Mat feature_image = current_luma_;
+    auto current_features = std::async(std::launch::async, [feature_image] {
+        std::vector<cv::Point2f> features;
+        cv::goodFeaturesToTrack(feature_image, features, 300, 0.01, 8);
+        return features;
+    });
     std::optional<Eigen::Quaterniond> adjusted;
     if (previous_pose_ && previous_luma_.size() == size) {
-        const auto visual = estimate_rotation(track_rays(config_, previous_luma_, current_luma_, luma.size()));
+        const auto visual = estimate_rotation(
+            track_rays(config_, previous_luma_, current_luma_, previous_features, luma.size()));
         if (visual) {
             // The measured rotation maps previous camera rays into the current camera.
             const Eigen::Quaterniond measured_pose = *previous_pose_ * visual->conjugate();
@@ -133,6 +149,7 @@ std::optional<Eigen::Quaterniond> OpticalCorrection::update(
 
     std::swap(previous_luma_, current_luma_);
     previous_pose_ = imu_pose;
+    pending_features_ = std::move(current_features);
     return adjusted;
 }
 

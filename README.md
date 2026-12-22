@@ -23,7 +23,7 @@ PLNet 联合检测图像中的关键点和线段，并在图像对之间建立�
 
 ### [EIS 在线视频增稳](./eis/)
 
-使用 IMU 数据对鱼眼视频进行在线增稳，支持 H.264 导出和可选 Vulkan 预览。
+使用 IMU 数据对鱼眼视频进行在线增稳，支持 H.264 导出，默认使用 OpenGL ES 预览，Vulkan 可选。
 
 ### [双目匹配 (Stereo Matching)](./stereo_matching/)
 
@@ -98,7 +98,7 @@ cmake -B build && cmake --build build -j4
 
 ### EIS 在线视频增稳
 
-在有 Vulkan 和图形会话的目标板上，默认配置会打开预览窗口。无显示器时，按 [EIS 运行说明](./eis/README.md#构建和运行) 将 `output.mode` 设为 `video` 后导出 MP4。
+在有图形会话的目标板上，默认配置使用 OpenGL ES 打开预览窗口。Vulkan 需通过 CMake 显式启用。无显示器时，按 [EIS 运行说明](./eis/README.md#构建和运行) 将 `output.mode` 设为 `video` 后导出 MP4。
 
 ```bash
 cd eis

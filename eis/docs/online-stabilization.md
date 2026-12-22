@@ -1,6 +1,6 @@
 # C++ 在线增稳
 
-在 `cpp_demo` 目录构建并运行。
+在工程的 `eis` 目录构建并运行。
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -59,19 +59,25 @@ GoPro 示例的 IMU 实际间隔约 5.027 ms，因此定位样本时使用这些
 3. 顺序读取截止点以内的样本。读取器预读下一条的时间戳，将六轴读数留到截止点覆盖该条时解析。[JSON 读取器](../src/input/imu_json.cpp)
 4. 每条新样本只送入在线 VQF 一次，得到实际姿态。Gyroflow Default 模式在保留的历史和前瞻窗口内按角速度调整平滑权重，执行正向与反向姿态平滑，并可按原始/平滑轨迹距离再平滑一轮。
 5. 开启光学修正时，用上一帧和当前帧的亮度图估计帧间旋转，把视觉和 IMU 的旋转差用于修正当前帧映射。[光学修正](../src/motion/optical_correction.cpp)
-6. 根据目标姿态和各行曝光时刻生成滚动快门旋转矩阵。在当前帧输出矩形的四边取样，用这些矩阵和鱼眼模型反查输入坐标，搜索可覆盖的最大居中视场，预留与原版相同的 3 像素边缘余量。视场可以大于标称值 1，以利用鱼眼解畸变后的有效范围。覆盖不足时立即收紧，范围变宽时通过 4000 ms 和 200 ms 两级包络滤波逐渐放开。Vulkan 显示和 MP4 保存共用每帧的结果。[动态裁切](../src/mapping/adaptive_zoom.cpp)
+6. 根据目标姿态和各行曝光时刻生成滚动快门旋转矩阵。在当前帧输出矩形的四边取样，用这些矩阵和鱼眼模型反查输入坐标，搜索可覆盖的最大居中视场，预留与原版相同的 3 像素边缘余量。视场可以大于标称值 1，以利用鱼眼解畸变后的有效范围。覆盖不足时立即收紧，范围变宽时通过 4000 ms 和 200 ms 两级包络滤波逐渐放开。OpenGL ES、Vulkan 显示和 MP4 保存共用每帧的结果。[动态裁切](../src/mapping/adaptive_zoom.cpp)
 
 开启姿态让步时，如果当前帧需要的放大步长过大，在线裁切器从平滑目标朝帧中心的实际相机姿态做球面插值，用边界采样寻找足以覆盖画面的最小让步量。各行共用这个目标修正，保留行间滚动快门补偿。边界压力消退后，修正按 200 ms 时间常数释放。这会在急转时保留更多相机转动。若完全让步仍无法满足边界，沿用动态裁切的安全视场估计和最大放大倍率，缩放步长可能超限，极端情况仍可能露边。
 
 原版对全片的视场曲线做双向包络滤波，并可在触及缩放限制时迭代减弱姿态平滑。在线裁切只沿时间正向更新，不增加 IMU 前瞻。
 
-当 `pose_response_ms`、`zoom_step_percent` 和 `adaptive_zoom_window_ms` 都为正时，控制器根据最近两帧最终渲染朝向外推当前姿态，按实际帧间隔与平滑目标融合，再检查逐行边界。它还使用已读 IMU 窗口中两个时刻的姿态估算接下来可能需要的裁剪，提前量受配置前瞻、已有样本范围和三个帧间隔共同限制。未来视场用帧中心姿态估算，当前帧的覆盖检查使用实际逐行矩阵。Vulkan 预览和 MP4 导出共用这个结果。[实验对照](stabilization-quality.md)
+当 `pose_response_ms`、`zoom_step_percent` 和 `adaptive_zoom_window_ms` 都为正时，控制器根据最近两帧最终渲染朝向外推当前姿态，按实际帧间隔与平滑目标融合，再检查逐行边界。它还使用已读 IMU 窗口中两个时刻的姿态估算接下来可能需要的裁剪，提前量受配置前瞻、已有样本范围和三个帧间隔共同限制。未来视场用帧中心姿态估算，当前帧的覆盖检查使用实际逐行矩阵。OpenGL ES、Vulkan 预览和 MP4 导出共用这个结果。[实验对照](stabilization-quality.md)
 
 ### 输出到窗口或 MP4
 
-`output.mode` 默认为 `video`。CPU 生成逐像素映射，对 Y、U、V 三个平面执行 Lanczos4 重采样，随后 FFmpeg 用 libx264 编码并写入 `output.video`。已有同名文件时程序会提示更换路径。[视频循环](../src/video/video.cpp)
+示例配置默认使用 `output.mode=display` 和 `output.backend=opengl`。设为 `output.mode=video` 时，CPU 生成逐像素映射，对 Y、U、V 三个平面执行 Lanczos4 重采样，随后 FFmpeg 用 libx264 编码并写入 `output.video`。已有同名文件时程序会提示更换路径。[视频循环](../src/video/video.cpp)
 
-设为 `display` 时，FFmpeg 优先使用可用的 SpacemiT `h264_stcodec` 解码 H.264，未安装或打开失败时使用软件解码。可设置 `processing.hardware_decode=false` 强制使用软件解码。预览支持平面 YUV420 和 NV12。CPU 完成姿态估计和逐行矩阵计算后，把原始 YUV 和矩阵上传到 Vulkan。计算着色器为每个输出像素做鱼眼投影、滚动快门行选择和双线性采样，再根据视频色彩范围与矩阵系数转换到 RGB。结果通过 Vulkan 交换链呈现在 SDL2 窗口中。双线性采样用于降低预览开销，细节锐度可能与 Lanczos4 成片不同。[着色器](../src/video/remap.comp) · [Vulkan 窗口](../src/video/vulkan_display.cpp)
+预览时省略 `output.backend` 也会选用 OpenGL ES。使用 Vulkan 需要在构建时启用 `-DEIS_VULKAN_DISPLAY=ON`，并在配置中指定 `output.backend=vulkan`。FFmpeg 优先使用可用的 SpacemiT `h264_stcodec` 解码 H.264，未安装或打开失败时使用软件解码。可设置 `processing.hardware_decode=false` 强制软件解码。预览支持平面 YUV420 和 NV12。CPU 完成姿态估计、逐行矩阵和动态裁切计算后，OpenGL ES 或 Vulkan 都使用相同结果重映射。OpenGL ES 片元着色器执行鱼眼投影、滚动快门行选择、双线性采样及颜色转换，直接输出到 SDL 窗口。K3 使用 `processing.zero_copy=true` 时，OpenGL 会尝试将 MPP 的 NV12 DMA-BUF 导入 EGLImage 外部纹理，并按 DMA-BUF 身份与 plane 布局缓存最多 16 个 EGLImage 和纹理。缓冲池循环复用时可避免每帧重建 EGLImage。若导入失败，会映射并上传 Y、UV 纹理。双线性采样用于降低预览开销，细节锐度可能与 Lanczos4 成片不同。[OpenGL ES 着色器与显示路径](../src/video/opengl_display.cpp) 和 [Vulkan 着色器](../src/video/remap.comp)
+
+OpenGL ES 预览需要 SDL2、EGL 和 GLES 3。程序启动时会输出 OpenGL renderer，可据此确认使用 PowerVR 驱动或软件渲染。DMA-BUF 导入成功时会输出 `OpenGL input: NV12 DMA-BUF zero-copy`。该路径在 DMA-BUF 导入后用 external texture 采样并完成增稳。当前统计中的 GPU warp 时间是 `glFinish` 的同步等待时间，包含命令提交和 GPU 完成时间，不代表纯 GPU 硬件计时。端到端 FPS 还包含输入读取和按 PTS 播放等待。
+
+K3 实测使用 PowerVR BXM-4-64 GLES 3.2、FFmpeg `h264_stcodec` MPP 解码和 1920×1080 输出，播放 GoPro 6 示例片段 600 帧。DMA-BUF 零拷贝路径稳定在约 29.97 fps，MPP NV12 纹理上传路径约 20.0 fps。两次测试使用相同输入和增稳参数，只改变 `processing.zero_copy`。复用 EGLImage 缓存后，600 帧中命中 589 次、创建 11 次、淘汰 0 次。打开阶段计时后，零拷贝路径的重映射与 `glFinish` 平均约 20.20 ms/帧，滚动快门矩阵与裁切约 1.42 ms/帧，轨迹平滑约 0.90 ms/帧，行矩阵上传约 0.22 ms/帧。GPU 时间是 CPU 等待 GPU 完成的上界值。日志中首个 30 帧窗口较慢，之后窗口接近 30 fps。
+
+参考 SV AVM 的 `GenCameraTextrueZeroCopy`，该实现按 DMA-BUF fd 复用 EGLImage。增稳后端按 DMA-BUF 的设备号、inode 和 plane 布局复用，并设 16 个条目的 LRU 上限，以处理 MPP fd 轮换及 fd 复用。实测 `run_live_vi.sh` 时 VI 四路均返回 `-30`，SV AVM 自动退回静态图片，因此其约 59.9 fps 是显示刷新同步下的静态图测试，不能代表真实摄像头输入性能。
 
 预览按帧 PTS 安排呈现；处理超出一帧的时间预算时会按平台实际速度播放。`synchronization.lookahead_ms` 限制可见的未来 IMU 范围。Gyroflow Default 平滑保留约五个 `stabilization.smoothing.max_smoothness_ms` 时间常数的历史。窗口边界和离线 Gyroflow 会因完整轨迹与裁切限制反馈不可用而有差异。`processing.frame_limit` 对两种模式都有效，按 Esc 或关闭窗口可提前结束预览。`output.video` 和编码码率只用于保存模式。
 
@@ -90,9 +96,9 @@ VQF 的滤波状态跨帧保留全部已读样本的历史影响。滚动快门�
 
 在运行配置中设置 `"processing": { "profile_stabilization": true }`。结束时，终端按已完成帧数报告各阶段的累计毫秒数和平均毫秒/帧。省略该字段时关闭。可设置 `processing.frame_limit` 在相同输入区间重复测量。
 
-两种模式都统计 IMU 同步与读取、VQF、姿态平滑和逐行滚动快门矩阵。启用光学修正时，还统计特征跟踪和旋转修正，包括尝试后回退到 IMU 的帧。CPU 保存路径另计鱼眼映射和 Lanczos4 采样。Vulkan 预览在开启统计时把鱼眼映射与双线性采样单独提交，按两种口径计时：
+两种模式都统计 IMU 同步与读取、VQF、姿态平滑和逐行滚动快门矩阵。启用光学修正时，还统计特征跟踪和旋转修正，包括尝试后回退到 IMU 的帧。CPU 保存路径另计鱼眼映射和 Lanczos4 采样。GPU 预览报告内核提交和设备时间戳，具体等待与显示时间随后端而不同：
 
-- `GPU warp (submit-to-fence wall time, upper bound)`：从主机提交映射任务到 fence 确认完成的时长，含提交、排队和唤醒开销，是 GPU 执行时间的上界。输入上传、获取交换链图像、YUV 转 RGB、复制到交换链和呈现都不在这次提交中。
+- `GPU warp (submit-to-fence wall time, upper bound)`：从主机提交映射任务到完成等待的时长，含提交、排队和唤醒开销，是 GPU 执行时间的上界。输入上传和窗口呈现不计入内核设备时间。
 - `GPU warp (device timestamps)`：只对设备时间戳差值为正且不超过该帧实测上界的样本求平均，并打印有效帧数。驱动计时不可用时不猜测换算系数。这两个数是同一任务的不同测量，不相加。
 
 关闭统计后，预览恢复单次融合提交，不等待额外的 fence。无论是否开启分项统计，进度日志每完成 30 帧追加一次 FPS，用 30 除以这 30 帧的实际处理秒数，不含初始化。末尾不足 30 帧不单独报告帧率。
@@ -105,4 +111,6 @@ VQF 的滤波状态跨帧保留全部已读样本的历史影响。滚动快门�
 首帧、IMU 覆盖不足或匹配失败的帧使用原有 IMU 映射。结束日志给出应用修正和使用 IMU 映射的帧数。
 
 这是逐帧的全局旋转修正，原有逐行滚动快门映射会继续应用。
-显著视差或大面积运动物体可能影响旋转估计。跟踪会增加每帧计算耗时。
+显著视差或大面积运动物体可能影响旋转估计。原先角点检测、双向 LK 和 RANSAC 顺序在 CPU 执行，K3 上光学阶段约 34 ms/帧，预览约 12.5 fps。角点提取现在异步预取并与上一帧 GPU warp 重叠，LK 阈值、RANSAC 内点判定和 IMU 融合保持不变，修正帧仍为 59/120。K3 120 帧计时测试仍修正 59 帧，帧率恢复到约 29.97 fps；全片 1019 帧也达到约 29.97 fps。开启阶段计时时，光学处理平均约 22 ms/帧，与 GPU 工作重叠。
+
+光学修正只需映射 DMA-BUF 的亮度平面。如果 plane 布局、stride、modifier 或同步操作无法映射，程序清空上一次跟踪状态，当前帧沿用 IMU 姿态并继续送入 GPU 显示。之后的可读帧会重新建立光流帧对。非 Linux 构建遇到 DRM 帧时也会跳过光学修正。结束日志会报告跳过 CPU 映射的帧数。

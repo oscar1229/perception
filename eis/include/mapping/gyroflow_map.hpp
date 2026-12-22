@@ -14,11 +14,7 @@ cv::Point2d source_pixel(const Config &config, const std::vector<Eigen::Matrix3d
 std::vector<Eigen::Matrix3d> rolling_shutter_matrices(const Config &config, const std::vector<Pose> &poses,
                                                         double video_ms, const Eigen::Quaterniond &target);
 
-void make_gyroflow_map(const Config &config, const std::vector<Pose> &poses, double video_ms,
-                        const Eigen::Quaterniond &target, cv::Mat &x, cv::Mat &y);
-
-void make_gyroflow_map(const Config &config, const std::vector<Eigen::Matrix3d> &rows, cv::Mat &x, cv::Mat &y);
-
+// Use the FOV computed by the online crop controller for this frame.
 void make_gyroflow_map(const Config &config, const std::vector<Eigen::Matrix3d> &rows, double fov,
                         cv::Mat &x, cv::Mat &y);
 

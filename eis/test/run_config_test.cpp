@@ -36,6 +36,7 @@ int main(int argc, char **argv) {
         auto base = scratch.parent_path();
         json["input"]["video"] = "../input video.mp4";
         json["output"]["mode"] = "video";
+        json["output"]["backend"] = "vulkan";
         json["output"]["video"] = "results/output.mp4";
         json["processing"]["frame_limit"] = 10;
 
@@ -64,6 +65,7 @@ int main(int argc, char **argv) {
         json["processing"].erase("profile_stabilization");
         json["processing"].erase("zero_copy");
         json["processing"].erase("hardware_decode");
+        json["processing"].erase("pace_playback");
         json["stabilization"].erase("optical_correction");
         json["stabilization"].erase("pose_response_ms");
         write();
@@ -72,25 +74,47 @@ int main(int argc, char **argv) {
         check(run.frame_limit == 0, "Absent frame_limit must mean the whole video");
         check(run.zero_copy, "Absent zero_copy must prefer DMA-BUF");
         check(run.hardware_decode, "Absent hardware_decode must prefer hardware");
+        check(run.pace_playback, "Absent pace_playback must keep video pacing");
         check(!run.profile_stabilization, "Absent profiling option must default off");
         check(!run.processing.optical_correction, "Absent optical correction must default off");
         check(run.processing.pose_response_ms == 0, "Older configs must retain the original crop controller");
 
         json["output"]["mode"] = "display";
+        json["output"]["backend"] = "vulkan";
         json["output"].erase("video");
         json["processing"]["profile_stabilization"] = true;
         json["processing"]["zero_copy"] = false;
         json["processing"]["hardware_decode"] = false;
+        json["processing"]["pace_playback"] = false;
         write();
         run = eis::load_run_config(scratch);
         check(run.render_mode == eis::RenderMode::Display && run.output_video.empty(),
                 "Display mode must not require an output video path");
+        check(run.display_backend == eis::DisplayBackend::Vulkan, "Vulkan backend was ignored");
         check(!run.zero_copy, "zero_copy override ignored");
         check(!run.hardware_decode, "Software decode override was ignored");
+        check(!run.pace_playback, "pace_playback override ignored");
         check(run.profile_stabilization, "Profiling option was ignored");
+
+        json["output"]["backend"] = "opengl";
+        write();
+        run = eis::load_run_config(scratch);
+        check(run.display_backend == eis::DisplayBackend::OpenGL, "OpenGL backend was ignored");
+
+        json["output"].erase("backend");
+        write();
+        run = eis::load_run_config(scratch);
+        check(run.display_backend == eis::DisplayBackend::OpenGL,
+                "Missing output.backend must select OpenGL ES");
 
         auto invalid = json;
         invalid["output"]["mode"] = "unknown";
+        require_rejected(invalid, scratch);
+        invalid = json;
+        invalid["output"]["backend"] = "opencl";
+        require_rejected(invalid, scratch);
+        invalid = json;
+        invalid["output"]["backend"] = "unknown";
         require_rejected(invalid, scratch);
         invalid = json;
         invalid["stabilization"]["smoothing"]["algorithm"] = "fixed_time_constant";

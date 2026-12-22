@@ -5,13 +5,17 @@
   },
   "output": {
     "mode": "display",
+    "backend": "opengl",
     "video": "../output/gopro6_online_1080p_24mbps.mp4",
     "width": 1920,
     "height": 1080
   },
   "processing": {
     "frame_limit": 0,
-    "profile_stabilization": true
+    "profile_stabilization": false,
+    "hardware_decode": true,
+    "zero_copy": true,
+    "pace_playback": true
   },
   "timing": {
     "video_fps": 30

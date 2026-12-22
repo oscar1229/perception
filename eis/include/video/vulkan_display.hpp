@@ -2,31 +2,21 @@
 #ifndef VULKAN_DISPLAY_HPP
 #define VULKAN_DISPLAY_HPP
 
-#include "input/config.hpp"
+#include "video/display.hpp"
 #include <memory>
-#include <optional>
-
-struct AVFrame;
 
 namespace eis {
 
-struct StageTimes;
-
-struct RemapTiming {
-    double fence_ms = 0; // Isolated warp submission, measured by the host.
-    std::optional<double> device_ms;
-};
-
-class VulkanDisplay {
+class VulkanDisplay : public Display {
 public:
-    explicit VulkanDisplay(const Config &config, bool profile = false);
-    ~VulkanDisplay();
+    explicit VulkanDisplay(const Config &config, bool profile = false, bool pace_playback = true);
+    ~VulkanDisplay() override;
 
     // Device-level capability. Individual DRM frames may still require a CPU upload.
-    bool supports_dma_buf() const;
-    bool is_open();
+    bool supports_dma_buf() const override;
+    bool is_open() override;
     bool present(const AVFrame &source, const std::vector<Eigen::Matrix3d> &rows, double fov, double pts_ms,
-                RemapTiming &timing, StageTimes *times);
+                StageTimes *times) override;
 
 private:
     struct Impl;

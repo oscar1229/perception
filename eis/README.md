@@ -16,7 +16,7 @@
 
 ## SDK 构建
 
-在 `spacemit_robot/` 根目录构建 EIS 并运行模块测试。SDK 根据 `package.xml` 检查依赖，`test.yaml` 单独构建关闭 Vulkan 的版本并运行 6 项 CTest，测试可在无显示器和示例视频的环境中执行。
+在 `spacemit_robot/` 根目录构建 EIS 并运行模块测试。SDK 根据 `package.xml` 检查依赖，`test.yaml` 单独构建关闭两个显示后端的版本并运行 7 项 CTest，测试可在无显示器和示例视频的环境中执行。
 
 ```bash
 ./build/build.sh package components/perception/eis
@@ -32,18 +32,20 @@ python3 scripts/test/run_tests.py run --module components/perception/eis --scope
 
 ## 构建和运行
 
-独立构建时，在 `eis/` 目录执行以下命令。示例配置默认预览，需要 Vulkan 后端和图形会话。无显示器或关闭 Vulkan 时，先将配置中的 `output.mode` 改为 `video`，使用带 `libx264` 编码器的 FFmpeg 导出 MP4。
+在 `eis/` 目录执行以下命令。默认使用 OpenGL ES 预览。无显示器时可将 `output.mode` 改为 `video`，使用带 `libx264` 编码器的 FFmpeg 导出 MP4。
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j4
+cmake -B build
+cmake --build build -j8
 ctest --test-dir build --output-on-failure
 ./build/imu_stabilizer config/gopro6_online.json
 ```
 
 输入是 GoPro HERO6 视频和同一拍摄片段的 IMU JSON。`output.mode=display` 会打开窗口预览。设为 `video` 时保存 1920×1080 H.264 到 `output.video`。`processing.frame_limit` 设为 90 可测试前 90 帧，设为 0 会处理完整视频。输出文件已存在时程序拒绝覆盖。
 
-要直接预览，在 `config/gopro6_online.json` 中设置 `"output": { "mode": "display" }`，运行同一条命令。窗口按视频时间戳播放，按 Esc 或关闭窗口可提前结束。预览只读取输入，`output.video` 可以省略。日志中的 `Decoder` 和 `Vulkan display` 给出实际使用的解码器和显示设备。H.264 预览在 SpacemiT 平台优先尝试 FFmpeg 的 `h264_stcodec`；未安装或无法打开时使用软件解码。如需对照，可设置 `processing.hardware_decode=false`。进度日志每满 30 帧显示这 30 帧的实际 FPS，包含解码、增稳和显示等待，不含初始化；不要用各增稳阶段的耗时之和推算播放帧率。
+默认配置 `config/gopro6_online.json` 使用 OpenGL ES 预览，输出尺寸设为 1920×1080。K3 上优先用 `h264_stcodec` 硬件解码，通过 EGLImage 直接采样 NV12 DMA-BUF。启动日志中的 `OpenGL ES renderer: PowerVR`、`Decoder: h264_stcodec` 和 `OpenGL input: NV12 DMA-BUF zero-copy` 分别表示 GPU 渲染、硬件解码和零拷贝导入已生效。
+
+窗口按视频时间戳播放，按 Esc 或关闭窗口可提前结束。预览时可以省略 `output.video`。进度日志每 30 帧统计一次实际播放帧率，包括解码、增稳和显示等待。GoPro 示例视频的实际帧率为 30000/1001，K3 预热后约为 29.97 fps。 启用 optical_correction 后，K3 120 帧测试也稳定在约 29.97 fps，成功修正 59 帧。
 
 ### 从 SSH 启动板端预览
 
@@ -58,8 +60,8 @@ ctest --test-dir build --output-on-failure
 | 分组 | 参数 |
 |---|---|
 | `input` | `video` 为恒帧率 8-bit YUV420 输入 MP4；`imu_json` 为递增时间戳的 IMU 样本 |
-| `output` | `mode` 选择 `video` 编码或 `display` Vulkan 预览；`video` 为输出路径；`width`、`height` 为偶数输出尺寸 |
-| `processing` | `frame_limit` 限制处理帧数，0 表示整段；`profile_stabilization` 输出各增稳阶段耗时 |
+| `output` | `mode` 选择 `video` 编码或 `display` 预览；`backend` 默认为 `opengl`，也可选 `vulkan`；`video` 为输出路径；`width`、`height` 为偶数输出尺寸 |
+| `processing` | `frame_limit` 限制处理帧数，0 表示整段；`profile_stabilization` 输出分阶段耗时，可能影响预览帧率；`hardware_decode` 选择可用的硬件解码器；`zero_copy` 控制显示后端是否请求 DRM PRIME 零拷贝；`pace_playback` 设为 false 时关闭按视频时间戳的播放节拍，预览以最快速度渲染（默认 true） |
 | `timing` | `video_fps` 是输入帧率，示例为 30 fps |
 | `synchronization` | `lookahead_ms` 设置 IMU 前瞻，示例为 100 ms；`offsets_ms` 是以毫秒记录的视频与 IMU 时钟同步锚点 |
 | `imu` | `sample_rate_hz` 为 IMU 频率，示例 200 Hz；另含坐标轴、单位和陀螺仪 bias |
@@ -86,17 +88,23 @@ IMU JSON 每行依次为时间 ms、三轴角速度 rad/s、三轴加速度 m/s�
 
 ```bash
 sudo apt install build-essential cmake libeigen3-dev nlohmann-json3-dev opencv-spacemit \
-  pkg-config libavcodec-dev libavformat-dev libavutil-dev
+  pkg-config libavcodec-dev libavformat-dev libavutil-dev libx264-dev
 ```
 
 上面的命令适用于已配置 SpacemiT 软件源的目标板。普通 Debian 或 Ubuntu 可用 `libopencv-dev` 替换 `opencv-spacemit`。OpenCV 5 将角点检测和旋转矩阵接口分别移到 `features` 和 `geometry` 模块，构建时会自动引入这两个模块。
 
-板端新构建优先搜索 `/opt/opencv-spacemit/lib/cmake/opencv5`。已有构建目录切换版本时，通过 `-DOpenCV_DIR` 指定包含 `OpenCVConfig.cmake` 的目录，例如运行 `cmake -S . -B build -DOpenCV_DIR=/opt/opencv-spacemit/lib/cmake/opencv5` 后重新编译。
+板端新构建依次搜索 `/opt/opencv-spacemit/lib/cmake/opencv5` 和 `/opt/opencv-spacemit/lib/cmake/opencv4`。OpenCV 5 会额外链接 `features`、`geometry` 模块。已有构建目录切换版本时，通过 `-DOpenCV_DIR` 指定包含 `OpenCVConfig.cmake` 的目录，例如 `cmake -B build -DOpenCV_DIR=/opt/opencv-spacemit/lib/cmake/opencv4` 后重新编译。
 
 VQF 使用 `third_party/vqf` 中的在线 C++ 实现。
 
 姿态平滑移植 Gyroflow Default 的速度自适应、双向平滑和可选第二轮。在线版本保留约 `5 × max_smoothness_ms` 的历史，并且最多读取到 `synchronization.lookahead_ms` 截止点。Gyroflow 离线版本处理完整轨迹并使用裁切限制反馈，因此窗口边缘及高动态镜头运动下的结果仍会有差异。扁平配置已停用。
 
-新构建目录检测到 Vulkan、SDL2 和 `glslangValidator` 时默认编译预览后端。Ubuntu 上对应的依赖包是 `libvulkan-dev libsdl2-dev glslang-tools`。预览需要图形会话和支持 Vulkan 呈现的驱动。复用曾关闭预览的构建目录时，执行 `cmake -S . -B build -DEIS_VULKAN_DISPLAY=ON` 更新缓存，再重新编译。
+默认构建启用 OpenGL ES，依赖 SDL2、EGL 和 GLES 3。Debian 和 Ubuntu 可用 `sudo apt install libsdl2-dev libegl-dev libgles-dev` 安装开发包。预览还需要图形会话和支持窗口显示的驱动。
 
-缺少预览依赖时，新构建目录默认编译纯 CPU 版本。也可用 `cmake -S . -B build -DEIS_VULKAN_DISPLAY=OFF` 显式关闭预览，并设置 `output.mode=video` 在无显示器的机器上导出增稳 MP4。
+在 K3 上，SpacemiT MPP 软件包 `mpp` 为 FFmpeg 提供 `h264_stcodec`。硬件解码不可用时程序回退到 FFmpeg 软件解码。要验证硬件解码和零拷贝都已生效，日志应同时显示 PowerVR OpenGL renderer、`Decoder: h264_stcodec` 和 `OpenGL input: NV12 DMA-BUF zero-copy`。MP4 导出需要 FFmpeg 提供 `libx264` 编码器。
+
+在 K3 上，SpacemiT MPP 软件包 `mpp` 为 FFmpeg 提供 `h264_stcodec`。硬件解码不可用时程序回退到 FFmpeg 软件解码。要验证完整硬件输入路径，运行日志应同时显示 PowerVR OpenGL renderer、`Decoder: h264_stcodec` 和 `OpenGL input: NV12 DMA-BUF zero-copy`。MP4 导出需要 FFmpeg `libx264` 编码器。
+
+- 复用之前关闭了 OpenGL 的构建目录时，执行 `cmake -B build -DEIS_OPENGL_DISPLAY=ON -DEIS_VULKAN_DISPLAY=OFF` 后重新编译。
+- 如需额外编译 Vulkan，请先安装 `libvulkan-dev glslang-tools`，执行 `cmake -B build -DEIS_VULKAN_DISPLAY=ON` 后重新编译，再设置 `output.backend=vulkan`。
+- 仅导出视频时，可用 `cmake -B build -DEIS_OPENGL_DISPLAY=OFF -DEIS_VULKAN_DISPLAY=OFF` 关闭两个预览后端，并设置 `output.mode=video`。

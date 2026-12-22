@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mapping/gyroflow_map.hpp"
-#include "mapping/adaptive_zoom.hpp"
 #include "lens/fisheye.hpp"
 #include "mapping/rolling_shutter.hpp"
 #include <algorithm>
@@ -41,15 +40,6 @@ std::vector<M> rolling_shutter_matrices(const Config &c, const std::vector<Pose>
         rows.push_back(q.toRotationMatrix().transpose());
     }
     return rows;
-}
-
-void make_gyroflow_map(const Config &c, const std::vector<Pose> &poses, double video_ms, const Q &target,
-                        cv::Mat &mx, cv::Mat &my) {
-    make_gyroflow_map(c, rolling_shutter_matrices(c, poses, video_ms, target), mx, my);
-}
-
-void make_gyroflow_map(const Config &c, const std::vector<M> &rows, cv::Mat &mx, cv::Mat &my) {
-    make_gyroflow_map(c, rows, AdaptiveZoom(c).update(rows, 0), mx, my);
 }
 
 void make_gyroflow_map(const Config &c, const std::vector<M> &rows, double fov, cv::Mat &mx, cv::Mat &my) {

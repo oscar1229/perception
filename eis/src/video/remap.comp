@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #version 450
 
-layout(local_size_x = 16, local_size_y = 16) in;
+layout(local_size_x = 32, local_size_y = 4) in;
 layout(std430, binding = 0) readonly buffer Source { uint bytes4[]; };
 layout(std430, binding = 1) readonly buffer Rotations { vec4 axes[]; };
 #ifdef DIRECT_OUTPUT
@@ -12,11 +12,6 @@ layout(std430, binding = 2) writeonly buffer Display { uint rgba[]; };
 // Profiling separates the two operations so the device clock can bracket just the warp.
 layout(constant_id = 0) const int pass = 0; // 0 = fused, 1 = warp, 2 = display conversion
 layout(std430, binding = 3) buffer Intermediate { vec4 sampledYuv[]; };
-
-#ifdef TEXTURE_NV12
-layout(binding = 4) uniform sampler2D yImage;
-layout(binding = 5) uniform sampler2D uvImage;
-#endif
 
 layout(push_constant) uniform Frame {
     ivec2 inputSize;
@@ -33,6 +28,11 @@ layout(push_constant) uniform Frame {
     vec2 krKb;
     int nv12;
 } p;
+
+#ifdef TEXTURE_NV12
+layout(binding = 4) uniform sampler2D yImage;
+layout(binding = 5) uniform sampler2D uvImage;
+#endif
 
 vec2 project(vec3 ray, int row) {
     vec3 v = vec3(dot(ray, axes[3 * row].xyz), dot(ray, axes[3 * row + 1].xyz),
@@ -53,7 +53,8 @@ vec2 project(vec3 ray, int row) {
 #ifdef DMA_ATLAS
 layout(binding = 6) uniform sampler2D dmaAtlas;
 uint sourceWord(uint word) {
-    return packUnorm4x8(texelFetch(dmaAtlas, ivec2(word & 1023u, word >> 10u), 0));
+    uint width = uint(textureSize(dmaAtlas, 0).x);
+    return packUnorm4x8(texelFetch(dmaAtlas, ivec2(word % width, word / width), 0));
 }
 #else
 uint sourceWord(uint word) { return bytes4[word]; }

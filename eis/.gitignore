@@ -1,4 +1,5 @@
 /build/
+/build-opengl/
 /output/
 *.MP4
 *.mp4

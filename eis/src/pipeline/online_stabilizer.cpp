@@ -3,13 +3,13 @@
 #include "pipeline/gyroflow_smoothing.hpp"
 #include "synchronization/time_offset.hpp"
 #include <algorithm>
-#include <iostream>
 
 namespace eis {
 
-
 OnlineStabilizer::OnlineStabilizer(const Config &config) : config_(config), filter_(1 / config.imu_hz) {
 }
+
+namespace {
 
 Eigen::Quaterniond estimate_rotation(VQF &filter, const ImuSample &sample, const Config &config) {
     const auto gyro = (sample.gyro_rad_s - config.gyro_bias_rad_s).eval();
@@ -21,6 +21,8 @@ Eigen::Quaterniond estimate_rotation(VQF &filter, const ImuSample &sample, const
 
     return Eigen::Quaterniond(quat[0], quat[1], -quat[2], -quat[3]).normalized();
 }
+
+} // namespace
 
 void OnlineStabilizer::update(const ImuSample &sample, StageTimes *times) {
     Eigen::Quaterniond q;
