@@ -3,8 +3,12 @@
 /output/
 *.MP4
 *.mp4
-/data/GoPro Hero 6.MP4.part
 /.superpowers/
-/docs/superpowers/
 
-/data/EDU-20261224-173347/
+# Downloaded datasets
+/data/go2-edu/
+/data/GoPro Hero 6.MP4.part
+
+# Local docs
+/docs/online-pipeline-overview.md
+/docs/superpowers/

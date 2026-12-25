@@ -35,9 +35,9 @@ int main(int argc, char **argv) {
     try {
         const auto run = eis::load_run_config(config_path);
         const auto base = std::filesystem::absolute(config_path).parent_path();
-        check(run.frames_csv == (base / "../data/EDU-20261224-173347/frames.csv").lexically_normal(),
+        check(run.frames_csv == (base / "../data/go2-edu/frames.csv").lexically_normal(),
               "frames_csv path was not resolved");
-        check(run.imu_csv == (base / "../data/EDU-20261224-173347/imu.csv").lexically_normal(),
+        check(run.imu_csv == (base / "../data/go2-edu/imu.csv").lexically_normal(),
               "imu_csv path was not resolved");
         check(run.imu_json.empty(), "CSV config must not set imu_json");
         check(run.processing.offsets.empty(), "CSV config must use identity synchronization");
@@ -70,10 +70,10 @@ int main(int argc, char **argv) {
         json["input"].erase("imu_csv");
         require_rejected(json, scratch);
         auto bad_rotation = json;
-        bad_rotation["input"]["imu_csv"] = "../data/EDU-20261224-173347/imu.csv";
+        bad_rotation["input"]["imu_csv"] = "../data/go2-edu/imu.csv";
         bad_rotation["imu"]["imu_to_camera_rotation"][0][0] = 2.0;
         require_rejected(bad_rotation, scratch);
-        json["input"]["imu_csv"] = "../data/EDU-20261224-173347/imu.csv";
+        json["input"]["imu_csv"] = "../data/go2-edu/imu.csv";
         json["input"].erase("frames_csv");
         std::ofstream(scratch) << json.dump(2);
         auto no_frames = eis::load_run_config(scratch);

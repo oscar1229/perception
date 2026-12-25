@@ -15,7 +15,7 @@
     "profile_stabilization": false,
     "hardware_decode": true,
     "zero_copy": true,
-    "pace_playback": true
+    "pace_playback": false
   },
   "timing": {
     "video_fps": 30

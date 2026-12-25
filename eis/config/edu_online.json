@@ -1,8 +1,8 @@
 {
   "input": {
-    "video": "../data/EDU-20261224-173347/raw.mp4",
-    "frames_csv": "../data/EDU-20261224-173347/frames.csv",
-    "imu_csv": "../data/EDU-20261224-173347/imu.csv"
+    "video": "../data/go2-edu/raw.mp4",
+    "frames_csv": "../data/go2-edu/frames.csv",
+    "imu_csv": "../data/go2-edu/imu.csv"
   },
   "output": {
     "mode": "video",
@@ -15,7 +15,7 @@
     "profile_stabilization": false,
     "hardware_decode": false,
     "zero_copy": false,
-    "pace_playback": true
+    "pace_playback": false
   },
   "timing": {
     "video_fps": 60
