@@ -12,9 +12,11 @@ OnlineStabilizer::OnlineStabilizer(const Config &config) : config_(config), filt
 namespace {
 
 Eigen::Quaterniond estimate_rotation(VQF &filter, const ImuSample &sample, const Config &config) {
-    const auto gyro = (sample.gyro_rad_s - config.gyro_bias_rad_s).eval();
+    const auto gyro =
+        (config.imu_to_camera_rotation * sample.gyro_rad_s - config.gyro_bias_rad_s).eval();
+    const auto accel = (config.imu_to_camera_rotation * sample.accel).eval();
     double gyr[] = {gyro.x(), -gyro.y(), -gyro.z()};
-    double acc[] = {sample.accel.x(), -sample.accel.y(), -sample.accel.z()};
+    double acc[] = {accel.x(), -accel.y(), -accel.z()};
     double quat[4];
     filter.update(gyr, acc); // vqf状态更新
     filter.getQuat6D(quat); // 得到估计的四元数
@@ -33,7 +35,7 @@ void OnlineStabilizer::update(const ImuSample &sample, StageTimes *times) {
     poses_.push_back({sample.time_ms, q});
 }
 
-Eigen::Quaterniond OnlineStabilizer::prepare_frame(double video_ms, ImuJsonReader &reader, StageTimes *times) {
+Eigen::Quaterniond OnlineStabilizer::prepare_frame(double video_ms, ImuReader &reader, StageTimes *times) {
     const auto start = times ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     const double cutoff = motion_time(config_, video_ms + config_.delay_ms); // 截至时间
     const double earliest = motion_time(config_, video_ms - config_.readout_ms / 2); // 图像首行读取的时间

@@ -27,7 +27,10 @@ int main(int argc, char **argv) {
         }
         std::cerr << "Resolution: " << config.output_width << 'x' << config.output_height
                     << ", frame limit: " << run.frame_limit << " (0 = whole video)\n";
-        std::cerr << "IMU: " << run.imu_json << "\nNominal input rates: " << config.fps
+        if (!run.frames_csv.empty())
+            std::cerr << "Frame timestamps: " << run.frames_csv << '\n';
+        std::cerr << "IMU: " << (run.imu_csv.empty() ? run.imu_json : run.imu_csv)
+                    << "\nNominal input rates: " << config.fps
                     << " fps, " << config.imu_hz << " Hz; lookahead: " << config.delay_ms << " ms\n";
 
         const auto result = eis::render_yuv(run);

@@ -1,0 +1,78 @@
+{
+  "input": {
+    "video": "../data/EDU-20261224-173347/raw.mp4",
+    "frames_csv": "../data/EDU-20261224-173347/frames.csv",
+    "imu_csv": "../data/EDU-20261224-173347/imu.csv"
+  },
+  "output": {
+    "mode": "video",
+    "video": "../output/edu_stabilized.mp4",
+    "width": 640,
+    "height": 400
+  },
+  "processing": {
+    "frame_limit": 0,
+    "profile_stabilization": false,
+    "hardware_decode": false,
+    "zero_copy": false,
+    "pace_playback": true
+  },
+  "timing": {
+    "video_fps": 60
+  },
+  "synchronization": {
+    "lookahead_ms": 0,
+    "offsets_ms": []
+  },
+  "imu": {
+    "sample_rate_hz": 600,
+    "axes": "camera_right_down_forward",
+    "units": "rad/s",
+    "gyro_bias_rad_s": [0, 0, 0],
+    "imu_to_camera_rotation": [
+      [0.9999908019021088, -0.004186664955558387, 0.0009316371225110902],
+      [0.004186616422762236, 0.9999912346229844, 5.403821493553359e-05],
+      [-0.0009318551962612007, -5.013731060958285e-05, 0.9999995645659772]
+    ]
+  },
+  "camera": {
+    "lens_model": "opencv_fisheye",
+    "input_width": 640,
+    "input_height": 400,
+    "fx": 200.37703772333336,
+    "fy": 200.38314591,
+    "cx": 329.62232645666666,
+    "cy": 198.59257398333333,
+    "distortion": [
+      0.2449417898,
+      0.4631609820,
+      -0.4376533456,
+      0.1601462530
+    ],
+    "field_limit": 1.17,
+    "readout_direction": "top_to_bottom",
+    "readout_ms": 0
+  },
+  "stabilization": {
+    "zoom": 1.3,
+    "adaptive_zoom_window_ms": 4000,
+    "zoom_step_percent": 3,
+    "pose_response_ms": 45,
+    "optical_correction": false,
+    "smoothing": {
+      "algorithm": "gyroflow_default",
+      "smoothness": 0.5,
+      "direction_window_ms": 500,
+      "smoothness_pitch": 0.5,
+      "smoothness_yaw": 0.5,
+      "smoothness_roll": 0.5,
+      "max_smoothness_ms": 1000,
+      "alpha_0_1s_ms": 100,
+      "per_axis": false,
+      "second_pass": true
+    }
+  },
+  "encoding": {
+    "bitrate_mbps": 12
+  }
+}

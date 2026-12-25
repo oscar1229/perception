@@ -30,6 +30,7 @@ struct Config {
     double max_smoothness_ms = 1000;
     double alpha_0_1s_ms = 100;
     Eigen::Vector3d gyro_bias_rad_s;
+    Eigen::Matrix3d imu_to_camera_rotation = Eigen::Matrix3d::Identity();
     std::vector<Offset> offsets;
     double imu_hz = 0;
     double delay_ms = 0;
@@ -52,7 +53,7 @@ struct RunConfig {
     bool zero_copy = true; // Prefer DMA-BUF interop for hardware preview.
     bool hardware_decode = true; // Prefer a supported decoder for preview.
     bool pace_playback = true; // Match preview timing to the input video timestamps.
-    std::filesystem::path input_video, output_video, imu_json;
+    std::filesystem::path input_video, output_video, imu_json, imu_csv, frames_csv;
     int frame_limit = 0;
 };
 

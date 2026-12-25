@@ -2,24 +2,18 @@
 #ifndef IMU_JSON_HPP
 #define IMU_JSON_HPP
 
-#include <Eigen/Core>
+#include "input/imu_reader.hpp"
 #include <filesystem>  // NOLINT(build/c++17) Required by the C++17 path API.
 #include <fstream>
 #include <optional>
 
 namespace eis {
 
-struct ImuSample {
-    double time_ms;
-    Eigen::Vector3d gyro_rad_s;
-    Eigen::Vector3d accel;
-};
-
-class ImuJsonReader {
+class ImuJsonReader : public ImuReader {
 public:
     explicit ImuJsonReader(const std::filesystem::path &path);
 
-    std::optional<ImuSample> read_through(double cutoff_ms);
+    std::optional<ImuSample> read_through(double cutoff_ms) override;
 
 private:
     std::ifstream file_;

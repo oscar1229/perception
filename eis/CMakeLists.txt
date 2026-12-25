@@ -29,6 +29,8 @@ target_include_directories(vqf PUBLIC third_party/vqf)
 add_library(stabilizer
     src/input/config.cpp
     src/input/imu_json.cpp
+    src/input/frames_csv.cpp
+    src/input/imu_csv.cpp
     src/synchronization/time_offset.cpp
     src/motion/quaternion.cpp
     src/motion/optical_correction.cpp
@@ -145,6 +147,15 @@ if(BUILD_TESTING)
     add_executable(sampling_test test/sampling_test.cpp)
     target_link_libraries(sampling_test PRIVATE stabilizer)
     add_test(NAME sampling_lanczos4 COMMAND sampling_test)
+
+    add_executable(csv_input_test test/csv_input_test.cpp)
+    target_link_libraries(csv_input_test PRIVATE stabilizer)
+    add_test(NAME csv_input COMMAND csv_input_test "${CMAKE_CURRENT_BINARY_DIR}/csv_input_test_data")
+
+    add_executable(edu_config_test test/edu_config_test.cpp)
+    target_link_libraries(edu_config_test PRIVATE stabilizer)
+    add_test(NAME edu_config COMMAND edu_config_test "${CMAKE_CURRENT_SOURCE_DIR}/config/edu_online.json"
+        "${CMAKE_CURRENT_BINARY_DIR}/edu_config_test.json")
 endif()
 
 install(TARGETS imu_stabilizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

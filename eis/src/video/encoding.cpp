@@ -7,11 +7,11 @@ extern "C" {
 #include <stdexcept>
 
 namespace eis {
-void open_h264_encoder(AVCodecContext *encoder, const AVCodecContext *source, AVRational rate, int width,
-                        int height, double bitrate_mbps, bool global_header) {
+void open_h264_encoder(AVCodecContext *encoder, const AVCodecContext *source, AVRational rate,
+                        AVRational time_base, int width, int height, double bitrate_mbps, bool global_header) {
     encoder->width = width;
     encoder->height = height;
-    encoder->time_base = av_inv_q(rate);
+    encoder->time_base = time_base;
     encoder->framerate = rate;
     encoder->pix_fmt = source->pix_fmt;
 

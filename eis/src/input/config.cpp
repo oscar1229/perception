@@ -123,6 +123,23 @@ Config parse_config(const nlohmann::json &j) {
     require(bias.is_array() && bias.size() == 3, "Need three bias components");
     c.gyro_bias_rad_s = {number(bias[0]), number(bias[1]), number(bias[2])};
 
+    if (imu.contains("imu_to_camera_rotation")) {
+        const auto &r = imu.at("imu_to_camera_rotation");
+        require(r.is_array() && r.size() == 3, "imu_to_camera_rotation must be a 3x3 matrix");
+        for (int row = 0; row < 3; ++row) {
+            require(r[row].is_array() && r[row].size() == 3,
+                    "imu_to_camera_rotation must be a 3x3 matrix");
+            for (int col = 0; col < 3; ++col)
+                c.imu_to_camera_rotation(row, col) = number(r[row][col]);
+        }
+        const auto &rot = c.imu_to_camera_rotation;
+        const double det = rot(0, 0) * (rot(1, 1) * rot(2, 2) - rot(1, 2) * rot(2, 1)) -
+                           rot(0, 1) * (rot(1, 0) * rot(2, 2) - rot(1, 2) * rot(2, 0)) +
+                           rot(0, 2) * (rot(1, 0) * rot(2, 1) - rot(1, 1) * rot(2, 0));
+        require((rot.transpose() * rot).isApprox(Eigen::Matrix3d::Identity(), 1e-3) && det > 0.99,
+                "imu_to_camera_rotation must be a proper rotation matrix");
+    }
+
     auto offsets = synchronization.at("offsets_ms");
     require(offsets.is_array(), "synchronization.offsets_ms must be an array");
     for (const auto &o : offsets) {
@@ -171,7 +188,15 @@ RunConfig load_run_config(const std::filesystem::path &path) {
     run.display_backend = backend_value == "opengl" ? DisplayBackend::OpenGL : DisplayBackend::Vulkan;
     if (run.render_mode == RenderMode::Video)
         run.output_video = resolve(output, "video", "output.video");
-    run.imu_json = resolve(input, "imu_json", "input.imu_json");
+    const bool has_imu_json = input.contains("imu_json");
+    const bool has_imu_csv = input.contains("imu_csv");
+    require(has_imu_json != has_imu_csv, "input must set exactly one of imu_json or imu_csv");
+    if (has_imu_json)
+        run.imu_json = resolve(input, "imu_json", "input.imu_json");
+    if (has_imu_csv)
+        run.imu_csv = resolve(input, "imu_csv", "input.imu_csv");
+    if (input.contains("frames_csv") && !input.at("frames_csv").is_null())
+        run.frames_csv = resolve(input, "frames_csv", "input.frames_csv");
 
     auto limit = processing.value("frame_limit", nlohmann::json(0));
     require(limit.is_number_integer() && number(limit) >= 0 &&

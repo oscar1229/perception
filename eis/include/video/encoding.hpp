@@ -6,8 +6,8 @@ extern "C" {
 }
 
 namespace eis {
-void open_h264_encoder(AVCodecContext *encoder, const AVCodecContext *source, AVRational rate, int width,
-                        int height, double bitrate_mbps, bool global_header);
+void open_h264_encoder(AVCodecContext *encoder, const AVCodecContext *source, AVRational rate,
+                        AVRational time_base, int width, int height, double bitrate_mbps, bool global_header);
 }
 
 #endif  // ENCODING_HPP

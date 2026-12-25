@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "video/video.hpp"
+#include "input/frames_csv.hpp"
+#include "input/imu_csv.hpp"
+#include "input/imu_json.hpp"
 #include "mapping/gyroflow_map.hpp"
 #include "mapping/adaptive_zoom.hpp"
 #include "mapping/rolling_shutter.hpp"
@@ -66,6 +69,8 @@ struct VideoWriter {
     std::filesystem::path temporary;
     cv::Mat mx, my, chroma_x, chroma_y;
     size_t invalid = 0, pixels = 0;
+    bool variable_rate = false;
+    int64_t duration_ticks = 0;
 
     ~VideoWriter() {
         av_packet_free(&encoded);
@@ -82,7 +87,9 @@ struct VideoWriter {
         }
     }
 
-    void open(const std::filesystem::path &path, const Config &c, const AVCodecContext *decoder, AVRational rate) {
+    void open(const std::filesystem::path &path, const Config &c, const AVCodecContext *decoder,
+                  AVRational rate, bool variable_rate_input) {
+        variable_rate = variable_rate_input;
         if (!frame || !encoded)
             throw std::bad_alloc();
         std::filesystem::create_directories(path.parent_path());
@@ -100,8 +107,11 @@ struct VideoWriter {
         encoder = avcodec_alloc_context3(codec);
         if (!encoder)
             throw std::bad_alloc();
-        open_h264_encoder(encoder, decoder, rate, c.output_width, c.output_height, c.bitrate_mbps,
-                            output->oformat->flags & AVFMT_GLOBALHEADER);
+        const AVRational time_base = variable_rate ? AVRational{1, 1000000} : av_inv_q(rate);
+        if (variable_rate)
+            duration_ticks = std::llround(1000000.0 * rate.den / rate.num);
+        open_h264_encoder(encoder, decoder, rate, time_base, c.output_width, c.output_height,
+                            c.bitrate_mbps, output->oformat->flags & AVFMT_GLOBALHEADER);
 
         out = avformat_new_stream(output, nullptr);
         if (!out)
@@ -138,7 +148,7 @@ struct VideoWriter {
     }
 
     void write(const Config &c, const AVFrame &input, const std::vector<Eigen::Matrix3d> &rows,
-                double fov, int index, StageTimes *times) {
+                double fov, int index, double video_ms, StageTimes *times) {
         checked(av_frame_make_writable(frame), "Prepare output buffer");
         {
             StageTimer timer(times, Stage::Map);
@@ -168,7 +178,12 @@ struct VideoWriter {
             cv::countNonZero((mx < 0) | (my < 0) | (mx >= c.input_width - 1) | (my >= c.input_height - 1));
         pixels += mx.total();
 
-        frame->pts = index;
+        if (variable_rate) {
+            frame->pts = std::llround(video_ms * 1000.0);
+            frame->duration = duration_ticks;
+        } else {
+            frame->pts = index;
+        }
         checked(timed(times, Stage::EncodeSend, [&] { return avcodec_send_frame(encoder, frame); }), "Send output frame");
         drain(times);
     }
@@ -194,7 +209,17 @@ RunResult render_yuv(const RunConfig &run) {
     const auto &c = run.processing;
     const auto &output = run.output_video;
     const int limit = run.frame_limit;
-    ImuJsonReader imu(run.imu_json);
+    std::unique_ptr<FrameCsvReader> frames_csv;
+    int64_t frame_epoch_ns = 0;
+    if (!run.frames_csv.empty()) {
+        frames_csv = std::make_unique<FrameCsvReader>(run.frames_csv);
+        frame_epoch_ns = frames_csv->first_exposure_ns();
+    }
+    std::unique_ptr<ImuReader> imu;
+    if (!run.imu_csv.empty())
+        imu = std::make_unique<ImuCsvReader>(run.imu_csv, frame_epoch_ns);
+    else
+        imu = std::make_unique<ImuJsonReader>(run.imu_json);
     OnlineStabilizer online(c);
     AdaptiveZoom crop(c);
     OpticalCorrection optical(c);
@@ -210,8 +235,10 @@ RunResult render_yuv(const RunConfig &run) {
     auto stream = r.input->streams[index];
     auto rate = av_guess_frame_rate(r.input, stream, nullptr);
     double fps = av_q2d(rate);
-    if (!std::isfinite(fps) || fps <= 0 || fps > 240 || std::abs(fps - c.fps) > c.fps * 0.0011 ||
+    if (!std::isfinite(fps) || fps <= 0 || fps > 240 ||
         stream->codecpar->width != c.input_width || stream->codecpar->height != c.input_height)
+        throw std::runtime_error("Video size/FPS differs from calibration config");
+    if (!frames_csv && std::abs(fps - c.fps) > c.fps * 0.0011)
         throw std::runtime_error("Video size/FPS differs from calibration config");
     if (c.readout_ms > 1000 / fps)
         throw std::runtime_error("Readout exceeds a frame period");
@@ -276,7 +303,7 @@ RunResult render_yuv(const RunConfig &run) {
 
     std::optional<VideoWriter> writer;
     if (run.render_mode == RenderMode::Video)
-        writer.emplace().open(output, c, r.decoder, rate);
+        writer.emplace().open(output, c, r.decoder, rate, bool(frames_csv));
 
     // 性能统计
     int frames = 0, held = 0, optical_applied = 0, optical_map_failures = 0;
@@ -288,12 +315,26 @@ RunResult render_yuv(const RunConfig &run) {
     const double timestamp_tolerance = std::max(0.01, timebase_ms / 2 + 1e-6);
     const int64_t start_time = stream->start_time == AV_NOPTS_VALUE ? 0 : stream->start_time;
     auto process = [&]() {
-        // 将时间戳换算为视频流起点的毫秒数
-        if (r.source->best_effort_timestamp == AV_NOPTS_VALUE)
-            throw std::runtime_error("Online synchronization requires decoded frame timestamps");
-        const double t = (double(r.source->best_effort_timestamp) - double(start_time)) * timebase_ms;
-        if (std::abs(t - frames * 1000.0 / fps) > timestamp_tolerance)
-            throw std::runtime_error("Unexpected frame timestamps: CFR input required");
+        double t;
+        if (frames_csv) {
+            auto stamp = frames_csv->next();
+            if (!stamp)
+                throw std::runtime_error("frames.csv has fewer rows than video frames");
+            if (stamp->frame != frames)
+                throw std::runtime_error("frames.csv frame index differs from decoded frame order");
+            t = stamp->pts_ms;
+            const double exposure_ms =
+                double(stamp->exposure_ns - frames_csv->first_exposure_ns()) / 1e6;
+            if (std::abs(exposure_ms - t) > 0.1)
+                throw std::runtime_error("frames.csv exposure_ns and pts_us disagree");
+        } else {
+            // 将时间戳换算为视频流起点的毫秒数
+            if (r.source->best_effort_timestamp == AV_NOPTS_VALUE)
+                throw std::runtime_error("Online synchronization requires decoded frame timestamps");
+            t = (double(r.source->best_effort_timestamp) - double(start_time)) * timebase_ms;
+            if (std::abs(t - frames * 1000.0 / fps) > timestamp_tolerance)
+                throw std::runtime_error("Unexpected frame timestamps: CFR input required");
+        }
 
         if (r.source->width != c.input_width || r.source->height != c.input_height)
             throw std::runtime_error("Decoded frame size differs from calibration");
@@ -303,7 +344,7 @@ RunResult render_yuv(const RunConfig &run) {
             throw std::runtime_error("Unsupported decoded pixel format " + std::to_string(r.source->format));
         StageTimes frame_times;
         auto *times = run.profile_stabilization ? &frame_times : nullptr; // 计时
-        auto target_rotation = online.prepare_frame(t, imu, times); // 得到t时刻期望的朝向
+        auto target_rotation = online.prepare_frame(t, *imu, times); // 得到t时刻期望的朝向
         const auto &poses = online.poses(); // 实际相机姿态
         // 光学校正，默认false
         if (c.optical_correction) {
@@ -333,7 +374,7 @@ RunResult render_yuv(const RunConfig &run) {
             fov = crop.update_with_pose(rows, t, target_rotation, poses);
         }
         if (writer) {
-            writer->write(c, *r.source, rows, fov, frames, times);
+            writer->write(c, *r.source, rows, fov, frames, t, times);
         } else {
             if (!display->present(*r.source, rows, fov, t, times)) {
                 closed = true;
@@ -408,6 +449,8 @@ RunResult render_yuv(const RunConfig &run) {
 
     if (!closed && (!frames || (limit && frames != limit)))
         throw std::runtime_error("Video ended before expected frame count");
+    if (!closed && !limit && frames_csv && frames_csv->next())
+        throw std::runtime_error("frames.csv has more rows than video frames");
     if (writer)
         writer->finish(output, frames, loop_times);
     else

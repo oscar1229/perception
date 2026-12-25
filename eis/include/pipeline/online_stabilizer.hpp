@@ -3,7 +3,7 @@
 #define ONLINE_STABILIZER_HPP
 
 #include "input/config.hpp"
-#include "input/imu_json.hpp"
+#include "input/imu_reader.hpp"
 #include "motion/quaternion.hpp"
 #include "pipeline/timing.hpp"
 #include "vqf.hpp"
@@ -15,7 +15,7 @@ public:
     explicit OnlineStabilizer(const Config &config);
 
     // Call in presentation order using the same reader and increasing frame timestamps.
-    Eigen::Quaterniond prepare_frame(double video_ms, ImuJsonReader &reader, StageTimes *times = nullptr);
+    Eigen::Quaterniond prepare_frame(double video_ms, ImuReader &reader, StageTimes *times = nullptr);
 
     const std::vector<Pose> &poses() const {
         return poses_;
