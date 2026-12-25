@@ -15,7 +15,17 @@
 
 ## 构建和测试
 
-在 `eis/` 目录执行：
+需要 C++17、CMake、Eigen3、nlohmann-json、OpenCV 4 或 5（core、imgproc、video）、pkg-config、FFmpeg 开发库及 libx264。默认构建启用 OpenGL ES，依赖 SDL2、EGL 和 GLES 3；仅导出视频时可关闭两个预览后端：
+
+```bash
+sudo apt install build-essential cmake libeigen3-dev nlohmann-json3-dev opencv-spacemit \
+  pkg-config libavcodec-dev libavformat-dev libavutil-dev libx264-dev
+sudo apt install libsdl2-dev libegl-dev libgles-dev  # 预览
+```
+
+普通 Debian/Ubuntu 可用 `libopencv-dev` 替换 `opencv-spacemit`。板端新构建依次搜索 `/opt/opencv-spacemit/lib/cmake/opencv5` 和 `opencv4`；切换版本时用 `-DOpenCV_DIR=...` 指定 `OpenCVConfig.cmake` 所在目录。
+
+在 `eis/` 目录构建并运行测试：
 
 ```bash
 cmake -B build
@@ -23,19 +33,11 @@ cmake --build build -j8
 ctest --test-dir build --output-on-failure
 ```
 
-SDK 根目录构建与模块测试：
+在 K3 上，`mpp` 为 FFmpeg 提供 `h264_stcodec`，硬件解码不可用时回退到软件解码；MP4 导出需要 `libx264`。
 
-```bash
-./build/build.sh package components/perception/eis
-python3 scripts/test/run_tests.py run --module components/perception/eis --scope pr
-```
-
-默认安装目录为 `output/staging/`。从安装目录运行时，在工作区根目录执行：
-
-```bash
-./output/staging/share/eis/data/download.sh go2-edu
-./output/staging/bin/imu_stabilizer output/staging/share/eis/config/edu_online.json
-```
+- 复用关闭了 OpenGL 的构建目录时：`cmake -B build -DEIS_OPENGL_DISPLAY=ON -DEIS_VULKAN_DISPLAY=OFF`
+- 启用 Vulkan：安装 `libvulkan-dev glslang-tools`，执行 `cmake -B build -DEIS_VULKAN_DISPLAY=ON`，并设置 `output.backend=vulkan`
+- 仅导出视频：`cmake -B build -DEIS_OPENGL_DISPLAY=OFF -DEIS_VULKAN_DISPLAY=OFF`，并设置 `output.mode=video`
 
 ## 运行示例
 
@@ -90,20 +92,4 @@ IMU JSON 每行依次为时间 ms、三轴角速度 rad/s、三轴加速度 m/s�
 
 所有输入和输出路径相对于运行配置文件所在目录。默认 GoPro 配置按 2704×2028 约 66 Mbps 输入估算，1080p 输出使用 24 Mbps，接近同像素编码预算。
 
-## 依赖
-
-需要 C++17、CMake、Eigen3、nlohmann-json、OpenCV 4 或 5（core、imgproc、video）、pkg-config、FFmpeg 开发库及 libx264。默认构建启用 OpenGL ES，依赖 SDL2、EGL 和 GLES 3；仅导出视频时可关闭两个预览后端。
-
-```bash
-sudo apt install build-essential cmake libeigen3-dev nlohmann-json3-dev opencv-spacemit \
-  pkg-config libavcodec-dev libavformat-dev libavutil-dev libx264-dev
-sudo apt install libsdl2-dev libegl-dev libgles-dev  # 预览
-```
-
-普通 Debian/Ubuntu 可用 `libopencv-dev` 替换 `opencv-spacemit`。板端新构建依次搜索 `/opt/opencv-spacemit/lib/cmake/opencv5` 和 `opencv4`；切换版本时用 `-DOpenCV_DIR=...` 指定 `OpenCVConfig.cmake` 所在目录。
-
-在 K3 上，`mpp` 为 FFmpeg 提供 `h264_stcodec`，硬件解码不可用时回退到软件解码；MP4 导出需要 `libx264`。VQF 使用 `third_party/vqf` 中的在线 C++ 实现。姿态平滑移植 Gyroflow Default，在线版本保留约 `5 × max_smoothness_ms` 历史并最多读取到 `lookahead_ms`，与离线 Gyroflow 在窗口边缘和高动态运动下会有差异。
-
-- 复用关闭了 OpenGL 的构建目录时：`cmake -B build -DEIS_OPENGL_DISPLAY=ON -DEIS_VULKAN_DISPLAY=OFF`
-- 启用 Vulkan：安装 `libvulkan-dev glslang-tools`，执行 `cmake -B build -DEIS_VULKAN_DISPLAY=ON`，并设置 `output.backend=vulkan`
-- 仅导出视频：`cmake -B build -DEIS_OPENGL_DISPLAY=OFF -DEIS_VULKAN_DISPLAY=OFF`，并设置 `output.mode=video`
+VQF 使用 `third_party/vqf` 中的在线 C++ 实现。姿态平滑移植 Gyroflow Default，在线版本保留约 `5 × max_smoothness_ms` 历史并最多读取到 `lookahead_ms`，与离线 Gyroflow 在窗口边缘和高动态运动下会有差异。
