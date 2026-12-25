@@ -134,8 +134,8 @@ Config parse_config(const nlohmann::json &j) {
         }
         const auto &rot = c.imu_to_camera_rotation;
         const double det = rot(0, 0) * (rot(1, 1) * rot(2, 2) - rot(1, 2) * rot(2, 1)) -
-                           rot(0, 1) * (rot(1, 0) * rot(2, 2) - rot(1, 2) * rot(2, 0)) +
-                           rot(0, 2) * (rot(1, 0) * rot(2, 1) - rot(1, 1) * rot(2, 0));
+            rot(0, 1) * (rot(1, 0) * rot(2, 2) - rot(1, 2) * rot(2, 0)) +
+            rot(0, 2) * (rot(1, 0) * rot(2, 1) - rot(1, 1) * rot(2, 0));
         require((rot.transpose() * rot).isApprox(Eigen::Matrix3d::Identity(), 1e-3) && det > 0.99,
                 "imu_to_camera_rotation must be a proper rotation matrix");
     }

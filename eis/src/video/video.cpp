@@ -88,7 +88,7 @@ struct VideoWriter {
     }
 
     void open(const std::filesystem::path &path, const Config &c, const AVCodecContext *decoder,
-                  AVRational rate, bool variable_rate_input) {
+        AVRational rate, bool variable_rate_input) {
         variable_rate = variable_rate_input;
         if (!frame || !encoded)
             throw std::bad_alloc();

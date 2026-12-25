@@ -55,8 +55,9 @@ ImuCsvReader::ImuCsvReader(const std::filesystem::path &path, int64_t epoch_ns)
     std::string header;
     expect(bool(std::getline(file_, header)), "missing header");
     const auto fields = split(header);
-    static const char *const expected[] = {"imu_ns",   "camera_ns", "gx_rad_s", "gy_rad_s",
-                                           "gz_rad_s", "ax_m_s2",   "ay_m_s2",  "az_m_s2"};
+    static const char *const expected[] = {
+        "imu_ns", "camera_ns", "gx_rad_s", "gy_rad_s",
+        "gz_rad_s", "ax_m_s2", "ay_m_s2", "az_m_s2"};
     expect(fields.size() >= 8, "expected eight columns");
     for (size_t i = 0; i < 8; ++i)
         expect(fields[i] == expected[i], "unexpected header column");
@@ -71,9 +72,10 @@ std::optional<ImuSample> ImuCsvReader::read_row() {
         expect(f.size() >= 8, "row needs eight columns");
         parse_i64(f[0]); // imu_ns is the raw sample stamp; camera_ns is the aligned clock.
         const int64_t camera_ns = parse_i64(f[1]);
-        ImuSample sample{(double(camera_ns - epoch_ns_)) / 1e6,
-                         {parse_double(f[2]), parse_double(f[3]), parse_double(f[4])},
-                         {parse_double(f[5]), parse_double(f[6]), parse_double(f[7])}};
+        ImuSample sample{
+            (double(camera_ns - epoch_ns_)) / 1e6,
+            {parse_double(f[2]), parse_double(f[3]), parse_double(f[4])},
+            {parse_double(f[5]), parse_double(f[6]), parse_double(f[7])}};
         expect(!previous_time_ || sample.time_ms > *previous_time_, "camera_ns must increase");
         previous_time_ = sample.time_ms;
         return sample;

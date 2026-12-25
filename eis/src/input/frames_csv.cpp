@@ -55,8 +55,7 @@ FrameCsvReader::FrameCsvReader(const std::filesystem::path &path) : file_(path) 
     expect(bool(std::getline(file_, header)), "missing header");
     const auto fields = split(header);
     expect(fields.size() >= 3 && fields[0] == "frame" && fields[1] == "exposure_ns" &&
-               fields[2] == "pts_us",
-           "expected header frame,exposure_ns,pts_us");
+        fields[2] == "pts_us", "expected header frame,exposure_ns,pts_us");
     pending_ = read_row();
     expect(pending_.has_value(), "file has no frames");
     first_exposure_ns_ = pending_->exposure_ns;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "input/config.hpp"
 #include <cmath>
-#include <filesystem>
+#include <filesystem>  // NOLINT(build/c++17) Required by the C++17 path API.
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -36,31 +36,31 @@ int main(int argc, char **argv) {
         const auto run = eis::load_run_config(config_path);
         const auto base = std::filesystem::absolute(config_path).parent_path();
         check(run.frames_csv == (base / "../data/go2-edu/frames.csv").lexically_normal(),
-              "frames_csv path was not resolved");
+            "frames_csv path was not resolved");
         check(run.imu_csv == (base / "../data/go2-edu/imu.csv").lexically_normal(),
-              "imu_csv path was not resolved");
+            "imu_csv path was not resolved");
         check(run.imu_json.empty(), "CSV config must not set imu_json");
         check(run.processing.offsets.empty(), "CSV config must use identity synchronization");
         check(run.processing.fps == 60 && run.processing.imu_hz == 600, "Wrong nominal rates");
         check(run.processing.input_width == 640 && run.processing.input_height == 400,
-              "Wrong input size");
+            "Wrong input size");
         check(run.processing.output_width == 640 && run.processing.output_height == 400,
-              "Wrong output size");
+            "Wrong output size");
         check(std::abs(run.processing.fx - 601.13111317 / 3) < 1e-6 &&
-                  std::abs(run.processing.fy - 601.14943773 / 3) < 1e-6 &&
-                  std::abs(run.processing.cx - 988.86697937 / 3) < 1e-6 &&
-                  std::abs(run.processing.cy - 595.77772195 / 3) < 1e-6,
-              "Scaled intrinsics were not read");
+            std::abs(run.processing.fy - 601.14943773 / 3) < 1e-6 &&
+            std::abs(run.processing.cx - 988.86697937 / 3) < 1e-6 &&
+            std::abs(run.processing.cy - 595.77772195 / 3) < 1e-6,
+            "Scaled intrinsics were not read");
         check(run.processing.readout_ms == 0, "Global shutter must use zero readout");
         check(run.processing.field_limit > 1.15 && run.processing.field_limit < 1.25,
-              "Field limit should cover the 66-67 degree half diagonal");
+            "Field limit should cover the 66-67 degree half diagonal");
         check(run.processing.zoom == 1.3 && run.processing.adaptive_zoom_window_ms == 4000 &&
-                  run.processing.zoom_step_percent == 3,
-              "Dynamic maximum zoom was not configured");
+            run.processing.zoom_step_percent == 3,
+            "Dynamic maximum zoom was not configured");
         check(run.render_mode == eis::RenderMode::Video, "EDU config must export video");
         check(std::abs(run.processing.imu_to_camera_rotation(0, 1) + 0.004186664955558387) < 1e-12 &&
-                  std::abs(run.processing.imu_to_camera_rotation(1, 0) - 0.004186616422762236) < 1e-12,
-              "IMU mounting rotation was not read");
+            std::abs(run.processing.imu_to_camera_rotation(1, 0) - 0.004186616422762236) < 1e-12,
+            "IMU mounting rotation was not read");
 
         std::ifstream input(config_path);
         auto json = nlohmann::json::parse(input);
